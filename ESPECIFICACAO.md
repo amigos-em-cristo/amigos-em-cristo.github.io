@@ -32,7 +32,7 @@ destaques). **Dados:** planilha do Google numa pasta própria no Drive pessoal d
 | `status` | — | `ativo` · `baixado` (saiu do patrimônio: quebrou, doado, perdido) · `excluido` (lógico). |
 | `motivo_baixa` | — | Preenchido ao dar baixa. |
 
-### Categoria (lista fixa no início, editável depois)
+### Categoria (8 iniciais; o administrador pode acrescentar outras)
 | Prefixo | Categoria |
 |---|---|
 | `SOM` | Som (caixas, mesa, amplificador) |
@@ -76,7 +76,8 @@ destaques). **Dados:** planilha do Google numa pasta própria no Drive pessoal d
    "Escolher uma a uma". Opção de **pular as primeiras N etiquetas** (para reaproveitar folha já usada).
 10. **QR code**: leva à **página pública do inventário** (só leitura), já destacando o equipamento daquela
     etiqueta. Ex.: `https://<endereço-do-app>/lista?c=CAB-003`.
-
+11. **Enviar o PDF**: depois de gerar, botão **Compartilhar** (abre o menu do próprio celular para enviar
+    por WhatsApp, e-mail, Drive…) e botão **Baixar** (para abrir e imprimir).
 ---
 
 ## 3. Telas
@@ -94,16 +95,15 @@ destaques). **Dados:** planilha do Google numa pasta própria no Drive pessoal d
 
 ---
 
-## 4. Perguntas em aberto
+## 4. Decisões (respostas de 17/12/2026)
 
-1. **Lista pública**: qualquer pessoa que ler o QR code verá a lista inteira (sem login). Pode ser assim,
-   ou a lista deve pedir o PIN?
-2. **Papel adesivo**: vocês já têm o papel? Qual marca/modelo (ex.: Pimaco, Colacril) e quantas etiquetas
-   por folha? Se não tiver de 4 × 2 cm pronto, imprimimos em folha A4 adesiva inteira e recortamos
-   (o PDF terá linhas de corte).
-3. **Foto do equipamento**: querem tirar foto pelo celular? (Ajuda a identificar, mas ocupa espaço no
-   Drive e deixa a sincronização mais lenta.) Sugestão: deixar para uma segunda fase.
-4. **Categorias**: a lista acima serve? Falta alguma?
-5. **Quem mais vai usar**: quantas pessoas (aproximadamente) e quem serão os administradores?
-6. **Outros locais**: o ministério pode ter equipamentos em outra igreja no futuro? (Se sim, o "local"
-   ganha também a igreja.)
+1. **Lista pública sem login**: qualquer pessoa que ler o QR code vê a lista (só leitura).
+2. **Papel**: folha A4 adesiva **inteira**, com margem mínima de 4 mm em cada lado. O PDF traz uma grade de
+   **5 colunas × 14 linhas = 70 etiquetas** de 4 × 2 cm (área de 20 × 28 cm, centralizada: 5 mm nas laterais,
+   8,5 mm em cima e embaixo), com **linhas de corte** finas. Ajuste fino das margens em Ajustes, se a
+   impressora deslocar.
+3. **Foto**: fica para uma segunda fase.
+4. **Categorias**: as 8 iniciais servem; o administrador pode **acrescentar outras** (nome + prefixo de
+   3 letras, único). Categorias com equipamentos não são apagadas, só desativadas.
+5. **Usuários**: Iristenio é o administrador; mais **4 pessoas** usam o app (usuários comuns).
+6. **Só uma igreja**: o campo "local" é apenas o lugar dentro da capela.

@@ -1,5 +1,5 @@
 // Entidades do app.
-// Datas: "AAAA-MM-DD" (data), "HH:mm" (hora) e ISO completo (carimbos de data-hora).
+// Datas: "AAAA-MM-DD" (data) e ISO completo (carimbos de data-hora).
 //
 // ► Para criar uma entidade nova, siga o roteiro em ARQUITETURA.md ("Adicionar uma entidade").
 
@@ -12,21 +12,52 @@ export interface Registro {
   atualizado_em: string;
 }
 
-/* ---------------- Entidade de exemplo: Item ----------------
-   Serve de modelo. Renomeie/adapte ou apague quando criar as entidades do seu projeto. */
+/* ---------------- Equipamento ---------------- */
 
-export type StatusItem = 'ativo' | 'concluido' | 'excluido';
+export type EstadoConservacao = 'bom' | 'regular' | 'ruim' | 'sem_funcionar';
+export type Origem = '' | 'compra' | 'doacao' | 'emprestimo';
+export type StatusEquipamento = 'ativo' | 'baixado' | 'excluido';
 
-export interface Item extends Registro {
-  titulo: string;
-  descricao: string;
-  data: string | null; // AAAA-MM-DD
-  hora: string | null; // HH:mm
-  status: StatusItem;
+export interface Equipamento extends Registro {
+  /** Ex.: "CAB-003". Gerado pelo app; não muda depois de a etiqueta ser impressa. */
+  codigo: string;
+  nome: string;
+  categoria_id: Id;
+  marca_modelo: string;
+  numero_serie: string;
+  /** Lugar dentro da capela (ex.: "Altar", "Sacristia"). */
+  local: string;
+  estado: EstadoConservacao;
+  origem: Origem;
+  data_aquisicao: string | null;
+  observacoes: string;
+  etiqueta_impressa: boolean;
+  cadastrado_por: string;
+  status: StatusEquipamento;
+  motivo_baixa: string;
+}
+
+/* ---------------- Categoria ---------------- */
+
+export interface Categoria extends Registro {
+  nome: string;
+  /** 3 letras maiúsculas, único (início do código: "CAB"-003). */
+  prefixo: string;
+  status: 'ativa' | 'inativa';
+}
+
+/* ---------------- Usuário ---------------- */
+
+export interface Usuario extends Registro {
+  nome: string;
+  /** PIN de 4 dígitos, embaralhado (nunca guardado em texto puro). */
+  pin_hash: string;
+  administrador: boolean;
+  status: 'ativo' | 'inativo';
 }
 
 /** Nomes das entidades sincronizadas (cada uma vira uma loja local e uma aba na planilha). */
-export const ENTIDADES = ['itens'] as const;
+export const ENTIDADES = ['equipamentos', 'categorias', 'usuarios'] as const;
 export type Entidade = (typeof ENTIDADES)[number];
 
 /* ---------------- Infraestrutura ---------------- */
@@ -48,10 +79,8 @@ export type Tema = 'sistema' | 'claro' | 'escuro';
 /** Preferências do usuário (valem por aparelho). */
 export interface Config {
   tema: Tema;
-  primeiro_dia_semana: 0 | 1; // 0 = domingo, 1 = segunda
 }
 
 export const CONFIG_PADRAO: Config = {
   tema: 'sistema',
-  primeiro_dia_semana: 0,
 };

@@ -2,12 +2,15 @@
 // Regras: nada é apagado de verdade (exclusão lógica via status); toda gravação carimba
 // atualizado_em e entra na fila, que o motor de sincronização envia quando houver internet.
 import { abrirBanco } from './db';
-import type { Config, Entidade, Item, ItemFila, Registro } from '../dominio/tipos';
+import type { Categoria, Config, Entidade, Equipamento, ItemFila, Registro, Usuario } from '../dominio/tipos';
+import { CATEGORIAS_PADRAO, novaCategoria } from '../dominio/categorias';
 import { CONFIG_PADRAO, ENTIDADES } from '../dominio/tipos';
 
 /** ► Nova entidade: acrescente aqui o tipo correspondente. */
 export type MapaEntidades = {
-  itens: Item;
+  equipamentos: Equipamento;
+  categorias: Categoria;
+  usuarios: Usuario;
 };
 
 export const novoId = (): string => crypto.randomUUID();
@@ -210,9 +213,17 @@ export async function salvarConfig(parcial: Partial<Config>) {
  * Executado ao abrir o app. Use para criar registros padrão (com ids FIXOS, para não duplicar
  * ao restaurar da planilha) ou migrar dados antigos uma única vez (guardando uma marca com salvarInterno).
  */
-export async function garantirDadosIniciais(_agora = new Date()) {
-  // Exemplo:
-  // if (!(await buscar('itens', 'boas-vindas'))) await salvar('itens', { id: 'boas-vindas', ... });
+export async function garantirDadosIniciais(agora = new Date()) {
+  // Categorias padrão (uma única vez por aparelho; ids fixos não duplicam entre aparelhos/planilha)
+  if (await lerInterno('_categorias_criadas')) return;
+  const existentes = new Set((await listarTodos('categorias')).map((c) => c.id));
+  const faltando = CATEGORIAS_PADRAO.filter((c) => !existentes.has(c.id));
+  if (faltando.length) {
+    // Carimbo antigo: se a planilha já tiver a categoria (editada por alguém), a versão dela vence
+    const antigo = new Date(Date.UTC(2026, 0, 1));
+    await gravar(faltando.map((c) => ({ entidade: 'categorias' as const, registro: novaCategoria(c, antigo) })), agora);
+  }
+  await salvarInterno('_categorias_criadas', true);
 }
 
 /** RS09 — pede ao navegador para não apagar os dados locais. */

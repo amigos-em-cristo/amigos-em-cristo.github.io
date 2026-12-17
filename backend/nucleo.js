@@ -11,10 +11,23 @@ var VERSAO_API = 1;
 // Campos novos entram SEMPRE no fim da lista (antes de _recebido_em), com migração em garantirEstrutura().
 var ESQUEMA = {
   // ► Nova entidade: acrescente aqui (mesmos campos do tipo em app/src/dominio/tipos.ts).
-  itens: {
-    aba: 'ITENS',
+  equipamentos: {
+    aba: 'EQUIPAMENTOS',
     campos: [
-      ['id', 's'], ['titulo', 's'], ['descricao', 's'], ['data', 's?'], ['hora', 's?'], ['status', 's'],
+      ['id', 's'], ['codigo', 's'], ['categoria_id', 's'], ['nome', 's'], ['marca_modelo', 's'], ['numero_serie', 's'],
+      ['local', 's'], ['estado', 's'], ['origem', 's'], ['data_aquisicao', 's?'], ['observacoes', 's'],
+      ['etiqueta_impressa', 'b'], ['cadastrado_por', 's'], ['status', 's'], ['motivo_baixa', 's'],
+      ['criado_em', 's'], ['atualizado_em', 's'],
+    ],
+  },
+  categorias: {
+    aba: 'CATEGORIAS',
+    campos: [['id', 's'], ['nome', 's'], ['prefixo', 's'], ['status', 's'], ['criado_em', 's'], ['atualizado_em', 's']],
+  },
+  usuarios: {
+    aba: 'USUARIOS',
+    campos: [
+      ['id', 's'], ['nome', 's'], ['pin_hash', 's'], ['administrador', 'b'], ['status', 's'],
       ['criado_em', 's'], ['atualizado_em', 's'],
     ],
   },

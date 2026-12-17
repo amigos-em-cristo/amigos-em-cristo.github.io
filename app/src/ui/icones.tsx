@@ -124,3 +124,17 @@ export const IconeAlerta = (p: Props) => (
     <path d="M12 9v4M12 17h.01" />
   </Base>
 );
+
+export const IconeCaixa = (p: Props) => (
+  <Base {...p}>
+    <path d="M3.5 7.5 12 3l8.5 4.5v9L12 21l-8.5-4.5z" />
+    <path d="M3.5 7.5 12 12l8.5-4.5M12 12v9" />
+  </Base>
+);
+
+export const IconeEtiqueta = (p: Props) => (
+  <Base {...p}>
+    <path d="M3 12V4.5A1.5 1.5 0 0 1 4.5 3H12l9 9-9 9z" />
+    <circle cx="7.5" cy="7.5" r="1.5" />
+  </Base>
+);

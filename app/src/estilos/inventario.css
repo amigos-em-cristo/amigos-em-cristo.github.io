@@ -1,0 +1,183 @@
+/* ============ Patrimônio Amigos em Cristo ============ */
+:root {
+  --vermelho-logo: #9e3135;
+  --vermelho-suave: color-mix(in srgb, #9e3135 14%, white);
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema='claro']) { --vermelho-logo: #e07a7e; --vermelho-suave: #3a1e22; }
+}
+:root[data-tema='escuro'] { --vermelho-logo: #e07a7e; --vermelho-suave: #3a1e22; }
+
+.rotulo { display: flex; flex-direction: column; gap: 6px; font-size: 14px; font-weight: 600; color: var(--texto-2); }
+.rotulo .campo { color: var(--texto); font-weight: 400; font-size: 17px; }
+.campo-pin { width: 130px; letter-spacing: 0.5em; text-align: center; font-size: 22px !important; }
+.centro { text-align: center; }
+.dica.pequena { font-size: 13px; }
+.campos-duplos { align-items: flex-start; }
+.campos-duplos > .rotulo { flex: 1 1 160px; }
+.interruptor > span { flex: 1; display: flex; flex-direction: column; gap: 2px; }
+.interruptor > span small { font-size: 13.5px; }
+.interruptor.compacto { min-height: 40px; font-size: 15px; color: var(--texto-2); }
+
+/* ---- Tela Entrar ---- */
+.tela-entrar {
+  min-height: 100%;
+  overflow-y: auto;
+  display: flex;
+  justify-content: center;
+  align-items: flex-start;
+  padding: max(24px, env(safe-area-inset-top)) 20px 32px;
+  background: var(--fundo);
+}
+.entrar-caixa {
+  width: min(400px, 100%);
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  margin-top: 2vh;
+}
+.entrar-topo { display: flex; flex-direction: column; align-items: center; gap: 10px; text-align: center; }
+.entrar-logo { width: min(260px, 70vw); height: auto; }
+.entrar-sub { margin: 0; color: var(--texto-2); font-size: 15px; }
+.entrar-topo h1 { font-size: 24px; margin-top: 8px; }
+.entrar-nomes { display: flex; flex-direction: column; gap: 10px; }
+.entrar-nomes .botao { min-height: 56px; font-size: 19px; font-weight: 600; background: var(--superficie); border: 1px solid var(--borda); }
+
+.pin { display: flex; flex-direction: column; align-items: center; gap: 22px; }
+.pin-pontos { display: flex; gap: 18px; }
+.pin-pontos span { width: 18px; height: 18px; border-radius: 50%; border: 2px solid var(--primaria); }
+.pin-pontos span.cheio { background: var(--primaria); }
+.pin-pontos.erro { animation: tremer 0.35s; }
+.pin-pontos.erro span { border-color: var(--perigo); }
+.pin-pontos.erro span.cheio { background: var(--perigo); }
+@keyframes tremer { 25% { transform: translateX(-8px); } 75% { transform: translateX(8px); } }
+.pin-teclas { display: grid; grid-template-columns: repeat(3, 76px); gap: 14px; }
+.pin-teclas button {
+  height: 76px;
+  border-radius: 50%;
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  font-size: 28px;
+  font-weight: 500;
+}
+.pin-teclas button:active { background: var(--primaria-suave); }
+
+/* ---- Início ---- */
+.cabecalho-inicio { align-items: center; }
+.logo-cabecalho { height: 52px; width: auto; }
+.cabecalho-inicio h1 { font-size: 24px; }
+.cabecalho-inicio .sub { font-size: 15px; display: block; }
+.numeros { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; margin-bottom: 16px; }
+.numero {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 2px;
+  padding: 14px 16px;
+  border-radius: var(--raio);
+  background: var(--superficie);
+  border: 1px solid var(--borda);
+  text-align: left;
+}
+.numero strong { font-size: 30px; line-height: 1.1; color: var(--primaria); }
+.numero span { font-size: 14px; color: var(--texto-2); line-height: 1.25; }
+.numero.destaque strong { color: var(--aviso); }
+.numero.alerta-num strong { color: var(--vermelho-logo); }
+
+.lista-categorias { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.lista-categorias button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: 100%;
+  min-height: var(--toque);
+  padding: 4px 4px;
+  border-bottom: 1px solid var(--borda);
+  text-align: left;
+}
+.lista-categorias li:last-child button { border-bottom: none; }
+.lista-categorias .nome { flex: 1; }
+.lista-categorias strong { font-variant-numeric: tabular-nums; }
+.prefixo {
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-size: 12.5px;
+  font-weight: 700;
+  color: var(--primaria);
+  background: var(--primaria-suave);
+  border-radius: 6px;
+  padding: 2px 6px;
+}
+.chip.inativa { opacity: 0.55; text-decoration: line-through; }
+
+/* ---- Lista de equipamentos ---- */
+.filtros { display: flex; flex-direction: column; gap: 10px; margin-bottom: 14px; }
+.campo.busca { background: var(--superficie); border-color: var(--borda); }
+.chip small { color: var(--texto-2); font-weight: 600; }
+.chip[aria-pressed='true'] small { color: inherit; }
+/* No celular, os chips de categoria rolam para o lado em vez de ocupar várias linhas */
+@media (max-width: 899px) {
+  .rolagem-lateral { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; margin: 0 -4px; padding: 0 4px 2px; }
+  .rolagem-lateral::-webkit-scrollbar { display: none; }
+  .rolagem-lateral .chip { flex: none; }
+}
+
+.linha-equip { gap: 12px; }
+.codigo {
+  flex: none;
+  min-width: 78px;
+  font-family: ui-monospace, 'Cascadia Mono', monospace;
+  font-weight: 700;
+  font-size: 14.5px;
+  color: var(--primaria);
+}
+.linha-item.baixado { opacity: 0.6; }
+.linha-item.baixado .codigo { text-decoration: line-through; }
+.selo { flex: none; font-size: 12.5px; font-weight: 650; padding: 3px 8px; border-radius: 999px; }
+.selo.estado-regular { color: var(--aviso); background: color-mix(in srgb, var(--aviso) 15%, transparent); }
+.selo.estado-ruim,
+.selo.estado-sem_funcionar { color: var(--vermelho-logo); background: var(--vermelho-suave); }
+.sem-etiqueta { flex: none; display: flex; color: var(--aviso); }
+.sem-etiqueta svg { width: 20px; height: 20px; }
+
+/* ---- Formulário do equipamento ---- */
+.codigo-destaque {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 4px 12px;
+  padding: 12px 16px;
+  border-radius: 12px;
+  background: var(--primaria-suave);
+}
+.codigo-destaque span { font-size: 13px; font-weight: 650; text-transform: uppercase; letter-spacing: 0.04em; color: var(--texto-2); }
+.codigo-destaque strong { font-family: ui-monospace, 'Cascadia Mono', monospace; font-size: 22px; color: var(--primaria); }
+.codigo-destaque small { margin-left: auto; font-size: 13px; color: var(--sucesso); font-weight: 600; }
+.codigo-destaque small.pendente { color: var(--aviso); }
+.chip.estado-ruim[aria-pressed='true'],
+.chip.estado-sem_funcionar[aria-pressed='true'] { border-color: var(--vermelho-logo); background: var(--vermelho-suave); color: var(--vermelho-logo); }
+.chip.estado-regular[aria-pressed='true'] { border-color: var(--aviso); background: color-mix(in srgb, var(--aviso) 15%, transparent); color: var(--aviso); }
+
+@media (max-width: 899px) {
+  .cabecalho-inicio { padding-top: 14px; }
+  .logo-cabecalho { height: 40px; }
+  .cabecalho-inicio h1 { font-size: 21px; }
+  .numeros { gap: 8px; }
+  .numero { padding: 10px 12px; }
+  .numero strong { font-size: 24px; }
+  .numero span { font-size: 12.5px; }
+}
+
+/* A logo tem texto cinza: no tema escuro, fica sobre um fundo claro para continuar legível */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-tema='claro']) .entrar-logo { background: #f4f5f8; border-radius: 14px; padding: 8px 12px; }
+  :root:not([data-tema='claro']) .logo-cabecalho { background: #f4f5f8; border-radius: 10px; padding: 4px 8px; }
+}
+:root[data-tema='escuro'] .entrar-logo { background: #f4f5f8; border-radius: 14px; padding: 8px 12px; }
+:root[data-tema='escuro'] .logo-cabecalho { background: #f4f5f8; border-radius: 10px; padding: 4px 8px; }
+
+/* Celulares mais baixos: teclado do PIN menor, para caber sem rolar */
+@media (max-height: 760px) {
+  .entrar-logo { width: min(200px, 55vw); }
+  .pin-teclas { grid-template-columns: repeat(3, 66px); gap: 12px; }
+  .pin-teclas button { height: 66px; font-size: 25px; }
+}

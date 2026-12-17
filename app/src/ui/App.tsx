@@ -7,31 +7,47 @@ import { AvisoAtualizacao } from './layout/AvisoAtualizacao';
 import { AvisoDesfazer } from './componentes/AvisoDesfazer';
 import { Dialogo } from './componentes/Dialogo';
 import { ProvedorEstado, useEstado, type Painel } from './estado';
+import { ProvedorSessao, useSessao } from './sessao';
 import { TelaInicio } from './telas/TelaInicio';
-import { TelaItens } from './telas/TelaItens';
+import { TelaEquipamentos } from './telas/TelaEquipamentos';
 import { TelaAjustes } from './telas/TelaAjustes';
-import { FormItem } from './paineis/FormItem';
-import { IconeLista } from './icones';
+import { TelaEntrar } from './telas/TelaEntrar';
+import { FormEquipamento } from './paineis/FormEquipamento';
+import { FormCategoria, FormMeuPin, FormUsuario } from './paineis/FormCadastros';
+import { IconeCaixa } from './icones';
+import { parametroDaRota } from './rotas';
 
 /** ► Nova tela: acrescente aqui (e em TELAS/MENU, em rotas.ts). */
 const TELA: Record<Tela, () => JSX.Element> = {
   inicio: TelaInicio,
-  itens: TelaItens,
+  equipamentos: TelaEquipamentos,
   config: TelaAjustes,
 };
 
 /** ► Novo painel: título e conteúdo de cada tipo declarado em estado.tsx. */
 function tituloPainel(p: Painel): string {
   switch (p.tipo) {
-    case 'item':
-      return p.id ? 'Item' : 'Novo item';
+    case 'equipamento':
+      return p.id ? 'Equipamento' : 'Novo equipamento';
+    case 'usuario':
+      return p.id ? 'Pessoa' : 'Nova pessoa';
+    case 'meu-pin':
+      return 'Trocar meu PIN';
+    case 'categoria':
+      return p.id ? 'Categoria' : 'Nova categoria';
   }
 }
 
 function ConteudoPainel({ painel }: { painel: Painel }) {
   switch (painel.tipo) {
-    case 'item':
-      return <FormItem id={painel.id} />;
+    case 'equipamento':
+      return <FormEquipamento id={painel.id} categoriaId={painel.categoriaId} />;
+    case 'usuario':
+      return <FormUsuario id={painel.id} />;
+    case 'meu-pin':
+      return <FormMeuPin />;
+    case 'categoria':
+      return <FormCategoria id={painel.id} />;
   }
 }
 
@@ -40,8 +56,14 @@ function Estrutura() {
   const { painel, abrirPainel, fecharPainel } = useEstado();
   const Conteudo = TELA[tela];
 
-  /** ► Opções do botão "+" (com uma só, ele cria direto). */
-  const opcoesNovo: OpcaoNovo[] = [{ rotulo: 'Item', Icone: IconeLista, acao: () => abrirPainel({ tipo: 'item' }) }];
+  /** ► Opções do botão "+" (com uma só, ele cria direto). Na lista filtrada, já vem com a categoria. */
+  const opcoesNovo: OpcaoNovo[] = [
+    {
+      rotulo: 'Equipamento',
+      Icone: IconeCaixa,
+      acao: () => abrirPainel({ tipo: 'equipamento', categoriaId: (tela === 'equipamentos' && parametroDaRota('categoria')) || undefined }),
+    },
+  ];
 
   return (
     <div class="estrutura">
@@ -59,11 +81,20 @@ function Estrutura() {
   );
 }
 
+/** Só mostra o app depois que alguém entrou (nome + PIN). */
+function Portao() {
+  const { usuario } = useSessao();
+  if (usuario === undefined) return null;
+  return usuario ? <Estrutura /> : <TelaEntrar />;
+}
+
 export function App() {
   return (
     <ProvedorEstado>
-      <Estrutura />
-      {/* Fora da Estrutura: continuam funcionando se o app ganhar telas fora dela (ex.: login, tela de bloqueio) */}
+      <ProvedorSessao>
+        <Portao />
+      </ProvedorSessao>
+      {/* Fora da Estrutura: continuam funcionando na tela Entrar */}
       <AvisoDesfazer />
       <AvisoAtualizacao />
       <Dialogo />

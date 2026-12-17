@@ -1,68 +1,86 @@
-// Tela inicial de exemplo: cartões lado a lado em telas largas, empilhados no celular.
-import { APP } from '../../app.config';
-import { ordenarItens } from '../../dominio/itens';
+// Início: saudação, números gerais e totais por categoria.
+import { resumir } from '../../dominio/equipamentos';
+import { ordenarCategorias } from '../../dominio/categorias';
 import { useEntidade } from '../../dados/ganchos';
 import { useEstado } from '../estado';
 import { irPara } from '../rotas';
-import { IconeConfig, IconeHoje, IconeLista } from '../icones';
-
-const fmtDataLonga = new Intl.DateTimeFormat('pt-BR', { weekday: 'long', day: 'numeric', month: 'long' });
+import { useUsuario } from '../sessao';
+import { IGREJA } from './TelaEntrar';
+import { IconeCaixa, IconeEtiqueta, IconeLista } from '../icones';
 
 export function TelaInicio() {
   const { abrirPainel } = useEstado();
-  const ativos = ordenarItens(useEntidade('itens')).filter((i) => i.status === 'ativo');
+  const usuario = useUsuario();
+  const todos = useEntidade('equipamentos');
+  const categorias = ordenarCategorias(useEntidade('categorias'));
+  const r = resumir(todos);
 
   return (
     <>
-      <header class="cabecalho">
-        <h1>{APP.nome}</h1>
-        <span class="sub">{fmtDataLonga.format(new Date())}</span>
+      <header class="cabecalho cabecalho-inicio">
+        <img src="logo.png" alt="Ministério Amigos em Cristo" class="logo-cabecalho" />
+        <div>
+          <h1>Olá, {usuario.nome}!</h1>
+          <span class="sub">{IGREJA}</span>
+        </div>
       </header>
       <div class="conteudo">
+        <div class="numeros">
+          <button class="numero" onClick={() => irPara('equipamentos')}>
+            <strong>{r.ativos}</strong>
+            <span>equipamentos</span>
+          </button>
+          <div class={`numero${r.semEtiqueta ? ' destaque' : ''}`}>
+            <strong>{r.semEtiqueta}</strong>
+            <span>sem etiqueta</span>
+          </div>
+          <div class={`numero${r.precisamAtencao ? ' alerta-num' : ''}`}>
+            <strong>{r.precisamAtencao}</strong>
+            <span>ruins ou sem funcionar</span>
+          </div>
+        </div>
+
         <div class="colunas">
           <section class="cartao">
             <h2>
-              <IconeLista /> Próximos itens
+              <IconeLista /> Por categoria
             </h2>
-            {ativos.length === 0 ? (
-              <p class="dica">Nada por aqui ainda.</p>
-            ) : (
-              <ul class="lista-itens compacta">
-                {ativos.slice(0, 5).map((i) => (
-                  <li key={i.id}>
-                    <button class="linha-item" onClick={() => abrirPainel({ tipo: 'item', id: i.id })}>
-                      <span class="linha-item-texto">
-                        <strong>{i.titulo}</strong>
-                        {i.data && (
-                          <small>
-                            {i.data.split('-').reverse().join('/')}
-                            {i.hora && ` · ${i.hora}`}
-                          </small>
-                        )}
-                      </span>
+            <ul class="lista-categorias">
+              {categorias
+                .filter((c) => c.status === 'ativa' || r.porCategoria[c.id])
+                .map((c) => (
+                  <li key={c.id}>
+                    <button onClick={() => irPara('equipamentos', { categoria: c.id })}>
+                      <span class="prefixo">{c.prefixo}</span>
+                      <span class="nome">{c.nome}</span>
+                      <strong>{r.porCategoria[c.id] ?? 0}</strong>
                     </button>
                   </li>
                 ))}
-              </ul>
-            )}
-            <button class="link" onClick={() => irPara('itens')}>
-              Ver todos →
+            </ul>
+          </section>
+          <section class="cartao">
+            <h2>
+              <IconeCaixa /> Cadastrar
+            </h2>
+            <p class="dica">
+              Toque no <strong>+</strong> para cadastrar. Itens iguais (ex.: 10 cabos XLR) podem ser cadastrados de uma vez: cada
+              um ganha seu código.
+            </p>
+            <button class="botao primario" onClick={() => abrirPainel({ tipo: 'equipamento' })}>
+              Cadastrar equipamento
             </button>
           </section>
           <section class="cartao">
             <h2>
-              <IconeHoje /> Bem-vindo
+              <IconeEtiqueta /> Etiquetas
             </h2>
             <p class="dica">
-              Esta é a base de apps. Os dados ficam neste aparelho e funcionam sem internet. Em <strong>Ajustes</strong>,
-              conecte à planilha do Google para ter backup e usar em vários aparelhos.
+              {r.semEtiqueta
+                ? `${r.semEtiqueta} equipamento${r.semEtiqueta > 1 ? 's' : ''} ainda sem etiqueta.`
+                : 'Todos os equipamentos já têm etiqueta.'}{' '}
+              A impressão das etiquetas em PDF chega na próxima versão do app.
             </p>
-          </section>
-          <section class="cartao">
-            <h2>
-              <IconeConfig /> Dispositivos
-            </h2>
-            <p class="dica">Pensado para: {APP.dispositivos.join(', ')}.</p>
           </section>
         </div>
       </div>

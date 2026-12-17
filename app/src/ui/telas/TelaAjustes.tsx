@@ -8,6 +8,10 @@ import { APP } from '../../app.config';
 import { descreverUltimaSync, ROTULO_STATUS, useSync } from '../../sync/ganchos';
 import { useEstado } from '../estado';
 import { aplicarTema } from '../tema';
+import { useEntidade } from '../../dados/ganchos';
+import { ordenarCategorias } from '../../dominio/categorias';
+import { usuariosAtivos } from '../../dominio/usuarios';
+import { useSessao, useUsuario } from '../sessao';
 
 export function TelaAjustes() {
   return (
@@ -16,11 +20,91 @@ export function TelaAjustes() {
         <h1>Ajustes</h1>
       </header>
       <div class="conteudo ajustes">
+        <CartaoConta />
+        <CartaoUsuarios />
+        <CartaoCategorias />
         <CartaoGoogle />
         <CartaoPreferencias />
         <CartaoAparelho />
       </div>
     </>
+  );
+}
+
+/* ---------------- Conta, usuários e categorias ---------------- */
+
+function CartaoConta() {
+  const eu = useUsuario();
+  const { sair } = useSessao();
+  const { abrirPainel, perguntar } = useEstado();
+  async function aoSair() {
+    const r = await perguntar('Sair do app neste aparelho?', [{ valor: 'sim', rotulo: 'Sair' }], 'Para entrar de novo, basta o PIN.');
+    if (r) await sair();
+  }
+  return (
+    <section class="cartao">
+      <h2>Minha conta</h2>
+      <p class="dica">
+        Você entrou como <strong>{eu.nome}</strong>
+        {eu.administrador ? ' (administrador)' : ''}.
+      </p>
+      <div class="linha">
+        <button class="botao" onClick={() => abrirPainel({ tipo: 'meu-pin' })}>Trocar meu PIN</button>
+        <button class="botao perigo" onClick={aoSair}>Sair</button>
+      </div>
+    </section>
+  );
+}
+
+function CartaoUsuarios() {
+  const eu = useUsuario();
+  const { abrirPainel } = useEstado();
+  const todos = useEntidade('usuarios');
+  if (!eu.administrador) return null;
+  const ativos = usuariosAtivos(todos);
+  const inativos = todos.filter((u) => u.status === 'inativo');
+  return (
+    <section class="cartao">
+      <h2>Pessoas que usam o app</h2>
+      <ul class="lista-itens compacta">
+        {[...ativos, ...inativos].map((u) => (
+          <li key={u.id}>
+            <button class={`linha-item${u.status === 'inativo' ? ' baixado' : ''}`} onClick={() => abrirPainel({ tipo: 'usuario', id: u.id })}>
+              <span class="linha-item-texto">
+                <strong>{u.nome}</strong>
+                <small>{[u.administrador && 'Administrador', u.status === 'inativo' && 'Inativo', u.id === eu.id && 'você'].filter(Boolean).join(' · ') || 'Usuário'}</small>
+              </span>
+            </button>
+          </li>
+        ))}
+      </ul>
+      <div class="linha">
+        <button class="botao primario" onClick={() => abrirPainel({ tipo: 'usuario' })}>Cadastrar pessoa</button>
+      </div>
+      <p class="dica">Toque numa pessoa para trocar o PIN dela (se esqueceu) ou desativá-la.</p>
+    </section>
+  );
+}
+
+function CartaoCategorias() {
+  const eu = useUsuario();
+  const { abrirPainel } = useEstado();
+  const categorias = ordenarCategorias(useEntidade('categorias'));
+  if (!eu.administrador) return null;
+  return (
+    <section class="cartao">
+      <h2>Categorias</h2>
+      <div class="chips">
+        {categorias.map((c) => (
+          <button key={c.id} class={`chip${c.status === 'inativa' ? ' inativa' : ''}`} onClick={() => abrirPainel({ tipo: 'categoria', id: c.id })}>
+            <span class="prefixo">{c.prefixo}</span> {c.nome}
+          </button>
+        ))}
+      </div>
+      <div class="linha">
+        <button class="botao primario" onClick={() => abrirPainel({ tipo: 'categoria' })}>Nova categoria</button>
+      </div>
+    </section>
   );
 }
 
@@ -163,17 +247,6 @@ function CartaoPreferencias() {
                 {t.rotulo}
               </button>
             ))}
-          </div>
-        </label>
-        <label>
-          <span>A semana começa no</span>
-          <div class="segmentado pequeno">
-            <button role="radio" aria-checked={config.primeiro_dia_semana === 0} onClick={() => mudar({ primeiro_dia_semana: 0 })}>
-              Domingo
-            </button>
-            <button role="radio" aria-checked={config.primeiro_dia_semana === 1} onClick={() => mudar({ primeiro_dia_semana: 1 })}>
-              Segunda
-            </button>
           </div>
         </label>
       </div>
