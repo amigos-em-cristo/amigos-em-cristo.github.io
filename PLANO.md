@@ -16,11 +16,18 @@ Cada etapa termina com algo **usável no aparelho**. Primeiro o app funcionando 
 - Marca "etiqueta impressa"; calibração das margens em Ajustes.
 - Depois de gerar: **Compartilhar** (menu do celular → WhatsApp, e-mail…) ou **Baixar/Abrir** para imprimir.
 
-## Etapa 3 — Planilha do Google (backup e vários aparelhos)
+## Etapa 3 — Planilha do Google e login pelo servidor (modelo do Sistema CCA)
+Regra (17/12/2026): **quem tem login entra só com nome + PIN — ninguém cola código de conexão.**
 - Pasta "Patrimônio Amigos em Cristo" no Drive pessoal, com a planilha (abas EQUIPAMENTOS, CATEGORIAS,
-  USUARIOS).
-- Conectar os aparelhos (código `APP1:`); na tela Entrar de um aparelho novo, opção "Conectar" antes do PIN
-  (para baixar os usuários). Aviso de códigos repetidos (regra 4).
+  USUARIOS, SESSOES).
+- O endereço do servidor (Apps Script) fica fixo no app. O **servidor confere o PIN** e devolve um código de
+  sessão; esse código substitui o token na sincronização. O código `APP1:` deixa de existir para os usuários.
+- Usuários e PINs ficam **só na planilha** (não vão para os celulares). Bloqueio: 5 PINs errados → 15 min.
+- 1º login em cada celular precisa de internet; depois o app funciona offline até tocar em "Sair".
+  Administrador desativar alguém encerra as sessões dessa pessoa.
+- Primeiro acesso: enquanto não houver nenhum usuário na planilha, a tela "Primeiro acesso" cria o
+  administrador no servidor (feito pelo Iristenio logo após a instalação).
+- Aviso de códigos repetidos (regra 4). Os dados de teste dos celulares são descartados nessa troca.
 
 ## Etapa 4 — Publicação e lista pública (QR code)
 - Organização no GitHub + endereço próprio; instalar nos 5 celulares.

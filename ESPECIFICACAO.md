@@ -67,8 +67,9 @@ destaques). **Dados:** planilha do Google numa pasta própria no Drive pessoal d
    se ambas já foram impressas, pede para resolver manualmente.
 5. **Nada se apaga sem volta**: excluir é lógico, com "Desfazer". Equipamento que saiu do patrimônio leva
    **baixa** (continua no histórico, some da lista principal).
-6. **Login simples**: o aparelho lembra o último nome usado; basta digitar o PIN de 4 dígitos. O login
-   continua valendo no aparelho até tocar em "Sair" (não pede PIN toda vez que abre).
+6. **Login simples, direto**: cada pessoa entra só com **nome + PIN** (cadastrados pelo administrador), em
+   qualquer celular, **sem código de conexão com a planilha** (modelo do Sistema CCA). O servidor confere o
+   PIN; 5 erros bloqueiam a conta por 15 min. O aparelho lembra o último nome; o login vale até "Sair".
 7. **Primeiro acesso**: o primeiro usuário (Iristenio) é criado como administrador no primeiro uso.
 8. **Etiqueta 4 × 2 cm**: logo pequena do ministério + código em letras grandes + nome curto do
    equipamento + QR code. Folha A4, com margens e espaçamento ajustáveis para casar com o papel adesivo.
