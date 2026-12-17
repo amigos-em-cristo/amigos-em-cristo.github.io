@@ -26,6 +26,7 @@ destaques). **Dados:** planilha do Google numa pasta própria no Drive pessoal d
 | `estado` | sim | Bom · Regular · Ruim · Sem funcionar. Padrão: Bom. |
 | `origem` | não | Compra · Doação · Empréstimo. |
 | `data_aquisicao` | não | Data (dd/mm/aaaa). |
+| `valor` | não | Valor do bem em reais. **Só aparece para quem entrou com nome + PIN** — nunca na lista pública do QR code. O Início mostra a soma. |
 | `observacoes` | não | Texto livre. |
 | `etiqueta_impressa` | — | Marcado automaticamente ao gerar o PDF (pode desmarcar para reimprimir). |
 | `cadastrado_por` | — | Nome do usuário logado. |
@@ -108,3 +109,20 @@ destaques). **Dados:** planilha do Google numa pasta própria no Drive pessoal d
    3 letras, único). Categorias com equipamentos não são apagadas, só desativadas.
 5. **Usuários**: Iristenio é o administrador; mais **4 pessoas** usam o app (usuários comuns).
 6. **Só uma igreja**: o campo "local" é apenas o lugar dentro da capela.
+
+## 5. Boas práticas de desenvolvimento (regra do projeto, 17/12/2026)
+
+O código segue as práticas recomendadas atuais de desenvolvimento e de segurança da informação:
+
+1. **Variáveis com `const` e `let`, nunca `var`** — `const` por padrão; `let` só quando o valor muda
+   (ex.: contadores). Vale para o app (TypeScript) e para o servidor (Apps Script, motor V8). Conferido com o
+   ESLint (regras `no-var` e `prefer-const`).
+2. **Regras de negócio como funções puras, com testes automáticos** (`app/src/dominio`, `backend/*_nucleo.js`);
+   o mesmo código do servidor é testado no computador antes de ir para o Google.
+3. **Nada de segredo no código nem no aparelho**: PINs só no servidor, embaralhados (SHA-256 com sal, 1000
+   voltas); o código de sessão também é guardado embaralhado na planilha.
+4. **O servidor confere tudo de novo** (permissões, validações): a tela ajuda, mas não é a proteção.
+5. **Dados enviados pelos usuários nunca viram fórmula na planilha** (proteção contra textos que começam
+   com `=`, `+`, `-`, `@`).
+6. **Mensagens de erro não revelam detalhes** (ex.: "Nome ou PIN incorreto", sem dizer qual dos dois).
+

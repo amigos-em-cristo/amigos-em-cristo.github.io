@@ -1,11 +1,12 @@
 // Formulários de usuário (administrador), do próprio PIN e de categoria.
 import { useEffect, useState } from 'preact/hooks';
-import type { Categoria, Usuario } from '../../dominio/tipos';
-import { novoUsuario, pinValido, seriaUltimoAdmin, validarUsuario } from '../../dominio/usuarios';
+import type { Categoria } from '../../dominio/tipos';
+import { pinValido, validarUsuario } from '../../dominio/usuarios';
 import { normalizarPrefixo, novaCategoria, validarCategoria } from '../../dominio/categorias';
 import { buscar, novoId } from '../../dados/repositorio';
 import { useEntidade } from '../../dados/ganchos';
-import { salvarCategoria, salvarUsuario } from '../acoes/equipamentos';
+import { salvarCategoria } from '../acoes/equipamentos';
+import { salvarPessoa, trocarMeuPin, usePessoas, type DadosPessoa } from '../acoes/pessoas';
 import { useEstado } from '../estado';
 import { useUsuario } from '../sessao';
 
@@ -20,87 +21,107 @@ function Erros({ erros }: { erros: string[] }) {
   );
 }
 
-/* ---------------- Usuário ---------------- */
+/* ---------------- Pessoa (administrador) ---------------- */
+
+const mensagem = (x: unknown) => (x instanceof Error ? x.message.replace(/\. O app tentará de novo sozinho em instantes\.$/, '.') : 'Erro');
 
 export function FormUsuario({ id }: { id?: string }) {
   const { fecharPainel, avisar } = useEstado();
   const eu = useUsuario();
-  const todos = useEntidade('usuarios');
-  const [u, setU] = useState<Usuario | null>(null);
+  const { pessoas } = usePessoas();
+  const existente = id ? pessoas?.find((p) => p.id === id) : undefined;
+  const [dados, setDados] = useState<DadosPessoa | null>(null);
   const [pin, setPin] = useState('');
   const [erros, setErros] = useState<string[]>([]);
+  const [ocupado, setOcupado] = useState(false);
   const novo = !id;
 
   useEffect(() => {
-    (async () => setU((id ? await buscar('usuarios', id) : undefined) ?? novoUsuario({ id: novoId() })))();
-  }, [id]);
-  if (!u) return null;
-  const mudar = (p: Partial<Usuario>) => setU({ ...u, ...p });
-  const original = todos.find((t) => t.id === u.id);
+    if (dados) return;
+    if (novo) setDados({ nome: '', administrador: false, ativo: true });
+    else if (existente) setDados({ id: existente.id, nome: existente.nome, administrador: existente.administrador, ativo: existente.ativo });
+  }, [existente]);
+  if (!dados) return <p class="dica">Carregando…</p>;
+  const mudar = (p: Partial<DadosPessoa>) => setDados({ ...dados, ...p });
 
   async function salvar(e: Event) {
     e.preventDefault();
-    const final = { ...u!, nome: u!.nome.trim() };
-    const problemas = validarUsuario(final, todos, novo || pin ? pin : null);
-    if (original && seriaUltimoAdmin(original, todos) && (!final.administrador || final.status === 'inativo'))
-      problemas.push('O app precisa de pelo menos um administrador ativo.');
+    const final = { ...dados!, nome: dados!.nome.trim(), pin: pin || undefined };
+    const problemas = validarUsuario({ id: final.id ?? '', nome: final.nome }, pessoas ?? [], novo || pin ? pin : null);
     setErros(problemas);
     if (problemas.length) return;
-    await salvarUsuario(final, pin || undefined);
-    fecharPainel();
-    avisar({ texto: novo ? `${final.nome} cadastrado(a). Informe o PIN à pessoa.` : `${final.nome}: alterações salvas` });
+    setOcupado(true);
+    try {
+      await salvarPessoa(final);
+      fecharPainel();
+      avisar({ texto: novo ? `${final.nome} cadastrado(a). Informe o PIN à pessoa.` : `${final.nome}: alterações salvas` });
+    } catch (x) {
+      setErros([mensagem(x)]);
+    } finally {
+      setOcupado(false);
+    }
   }
 
   return (
     <form class="formulario" onSubmit={salvar}>
       <label class="rotulo">
         Nome
-        <input class="campo" value={u.nome} onInput={(e) => mudar({ nome: e.currentTarget.value })} />
+        <input class="campo" value={dados.nome} onInput={(e) => mudar({ nome: e.currentTarget.value })} autoCapitalize="words" />
+        <small class="dica">É o nome que a pessoa digita para entrar (maiúsculas e acentos não importam).</small>
       </label>
       <label class="rotulo">
         {novo ? 'PIN (4 números)' : 'Novo PIN (deixe em branco para manter)'}
         <input class="campo campo-pin" inputMode="numeric" value={pin} onInput={(e) => setPin(soNumeros(e.currentTarget.value))} />
       </label>
-      <label class="interruptor">
-        <span>
-          Administrador
-          <small>Pode cadastrar pessoas e categorias.</small>
-        </span>
-        <input type="checkbox" checked={u.administrador} onChange={(e) => mudar({ administrador: e.currentTarget.checked })} />
-      </label>
-      {!novo && u.id !== eu.id && (
+      {dados.id !== eu.id && (
+        <label class="interruptor">
+          <span>
+            Administrador
+            <small>Pode cadastrar pessoas e categorias.</small>
+          </span>
+          <input type="checkbox" checked={dados.administrador} onChange={(e) => mudar({ administrador: e.currentTarget.checked })} />
+        </label>
+      )}
+      {!novo && dados.id !== eu.id && (
         <label class="interruptor">
           <span>
             Ativo
-            <small>Desative quem não usa mais o app (o histórico fica guardado).</small>
+            <small>Desativar tira o acesso na hora, em todos os celulares (o histórico fica guardado).</small>
           </span>
-          <input type="checkbox" checked={u.status === 'ativo'} onChange={(e) => mudar({ status: e.currentTarget.checked ? 'ativo' : 'inativo' })} />
+          <input type="checkbox" checked={dados.ativo} onChange={(e) => mudar({ ativo: e.currentTarget.checked })} />
         </label>
       )}
       <Erros erros={erros} />
       <div class="acoes-form">
-        <button type="submit" class="botao primario">{novo ? 'Cadastrar' : 'Salvar'}</button>
+        <button type="submit" class="botao primario" disabled={ocupado}>{ocupado ? 'Salvando…' : novo ? 'Cadastrar' : 'Salvar'}</button>
       </div>
     </form>
   );
 }
 
-/** Qualquer usuário troca o próprio PIN. */
+/** Qualquer pessoa troca o próprio PIN (precisa de internet). */
 export function FormMeuPin() {
   const { fecharPainel, avisar } = useEstado();
-  const eu = useUsuario();
   const [pin, setPin] = useState('');
   const [conferir, setConferir] = useState('');
   const [erros, setErros] = useState<string[]>([]);
+  const [ocupado, setOcupado] = useState(false);
 
   async function salvar(e: Event) {
     e.preventDefault();
     const problemas = !pinValido(pin) ? ['O PIN deve ter 4 números.'] : pin !== conferir ? ['Os dois PINs não são iguais.'] : [];
     setErros(problemas);
     if (problemas.length) return;
-    await salvarUsuario(eu, pin);
-    fecharPainel();
-    avisar({ texto: 'PIN trocado' });
+    setOcupado(true);
+    try {
+      await trocarMeuPin(pin);
+      fecharPainel();
+      avisar({ texto: 'PIN trocado' });
+    } catch (x) {
+      setErros([mensagem(x)]);
+    } finally {
+      setOcupado(false);
+    }
   }
 
   return (
@@ -115,7 +136,7 @@ export function FormMeuPin() {
       </label>
       <Erros erros={erros} />
       <div class="acoes-form">
-        <button type="submit" class="botao primario">Trocar PIN</button>
+        <button type="submit" class="botao primario" disabled={ocupado}>{ocupado ? 'Trocando…' : 'Trocar PIN'}</button>
       </div>
     </form>
   );

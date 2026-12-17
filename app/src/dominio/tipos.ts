@@ -30,6 +30,8 @@ export interface Equipamento extends Registro {
   estado: EstadoConservacao;
   origem: Origem;
   data_aquisicao: string | null;
+  /** Valor do bem em reais (null = não informado). Só aparece para quem entrou; nunca na lista pública. */
+  valor: number | null;
   observacoes: string;
   etiqueta_impressa: boolean;
   cadastrado_por: string;
@@ -48,16 +50,19 @@ export interface Categoria extends Registro {
 
 /* ---------------- Usuário ---------------- */
 
-export interface Usuario extends Registro {
+/**
+ * Quem entrou. Usuários e PINs ficam SÓ no servidor (planilha); o aparelho recebe apenas isto.
+ * (A loja local "usuarios" da 1ª versão ficou sem uso.)
+ */
+export interface Usuario {
+  id: Id;
   nome: string;
-  /** PIN de 4 dígitos, embaralhado (nunca guardado em texto puro). */
-  pin_hash: string;
   administrador: boolean;
-  status: 'ativo' | 'inativo';
+  ativo: boolean;
 }
 
 /** Nomes das entidades sincronizadas (cada uma vira uma loja local e uma aba na planilha). */
-export const ENTIDADES = ['equipamentos', 'categorias', 'usuarios'] as const;
+export const ENTIDADES = ['equipamentos', 'categorias'] as const;
 export type Entidade = (typeof ENTIDADES)[number];
 
 /* ---------------- Infraestrutura ---------------- */

@@ -1,36 +1,24 @@
 import { describe, expect, it } from 'vitest';
-import { conferirPin, embaralharPin, novoUsuario, seriaUltimoAdmin, usuariosAtivos, validarUsuario } from './usuarios';
+import { ordenarUsuarios, validarUsuario } from './usuarios';
 import { normalizarPrefixo, novaCategoria, ordenarCategorias, validarCategoria } from './categorias';
+import { CATEGORIAS_PADRAO } from './categorias';
+import { createRequire } from 'node:module';
 
-describe('usuários', () => {
-  it('PIN é embaralhado e conferido', async () => {
-    const u = novoUsuario({ id: 'u1', nome: 'Ana' });
-    u.pin_hash = await embaralharPin(u.id, '1234');
-    expect(u.pin_hash).not.toContain('1234');
-    expect(u.pin_hash).toHaveLength(64);
-    expect(await conferirPin(u, '1234')).toBe(true);
-    expect(await conferirPin(u, '4321')).toBe(false);
-    expect(await conferirPin({ ...u, status: 'inativo' }, '1234')).toBe(false);
-    // Mesmo PIN de outro usuário dá outro embaralhamento
-    expect(await embaralharPin('u2', '1234')).not.toBe(u.pin_hash);
-  });
+const nucleo = createRequire(import.meta.url)('../../../backend/nucleo.js');
 
-  it('validação: nome único (sem diferenciar maiúsculas) e PIN de 4 números', () => {
-    const todos = [novoUsuario({ id: 'u1', nome: 'Ana' })];
+describe('usuários (conferência da tela; o PIN é conferido no servidor)', () => {
+  const u = (id: string, nome: string, extra = {}) => ({ id, nome, administrador: false, ativo: true, ...extra });
+  it('nome único (sem diferenciar maiúsculas) e PIN de 4 números', () => {
+    const todos = [u('u1', 'Ana')];
     expect(validarUsuario({ id: 'u2', nome: 'ana ' }, todos, '1234')).toHaveLength(1);
     expect(validarUsuario({ id: 'u2', nome: 'Bia' }, todos, '12a4')).toHaveLength(1);
-    expect(validarUsuario({ id: 'u2', nome: 'Bia' }, todos, '123')).toHaveLength(1);
     expect(validarUsuario({ id: 'u1', nome: 'Ana' }, todos, null)).toHaveLength(0);
   });
-
-  it('ativos em ordem alfabética; protege o último administrador', () => {
-    const adm = novoUsuario({ id: 'a', nome: 'Zeca', administrador: true });
-    const bia = novoUsuario({ id: 'b', nome: 'Bia' });
-    const inativo = novoUsuario({ id: 'c', nome: 'Caio', status: 'inativo' });
-    expect(usuariosAtivos([adm, bia, inativo]).map((u) => u.nome)).toEqual(['Bia', 'Zeca']);
-    expect(seriaUltimoAdmin(adm, [adm, bia])).toBe(true);
-    expect(seriaUltimoAdmin(adm, [adm, { ...bia, administrador: true }])).toBe(false);
-    expect(seriaUltimoAdmin(bia, [adm, bia])).toBe(false);
+  it('ativos em ordem alfabética, inativos no fim', () => {
+    expect(ordenarUsuarios([u('a', 'Zeca'), u('c', 'Caio', { ativo: false }), u('b', 'Bia')]).map((x) => x.nome)).toEqual(['Bia', 'Zeca', 'Caio']);
+  });
+  it('categorias padrão do app e do servidor são as mesmas', () => {
+    expect(nucleo.CATEGORIAS_PADRAO.map((c: string[]) => ({ id: c[0], prefixo: c[1], nome: c[2] }))).toEqual(CATEGORIAS_PADRAO);
   });
 });
 

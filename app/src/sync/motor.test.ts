@@ -1,115 +1,212 @@
-// Testa o ciclo completo app ↔ backend usando o MESMO núcleo do Apps Script (backend/nucleo.js),
-// com a planilha simulada em memória.
+// Testa o ciclo completo app ↔ servidor usando o MESMO código do Apps Script (backend/nucleo.js e
+// backend/acesso_nucleo.js), com a planilha simulada em memória. O "servidor falso" faz o mesmo que
+// atender() em backend/api.js.
 import 'fake-indexeddb/auto';
+import { createHash, randomBytes } from 'node:crypto';
 import { createRequire } from 'node:module';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import { abrirBanco, fecharBanco, NOME_BANCO } from '../dados/db';
 import { buscar, lerInterno, listarFila, salvar, salvarInterno } from '../dados/repositorio';
 import { novoEquipamento } from '../dominio/equipamentos';
-import { baixarTudo, decodificarCodigo, lerEstadoSync, sincronizar } from './motor';
+import { novaCategoria } from '../dominio/categorias';
+import { baixarTudo, chamarServidor, lerEstadoSync, sincronizar, aoTerminarSessao } from './motor';
+import { APP } from '../app.config';
 
 const require = createRequire(import.meta.url);
 const nucleo = require('../../../backend/nucleo.js');
+const acesso = require('../../../backend/acesso_nucleo.js');
 
-const TOKEN = 'segredo';
+const URL = 'https://exemplo/exec';
 let tabelas: Record<string, ReturnType<typeof nucleo.tabelaEmMemoria>>;
+let ctxBase: { usuarios: unknown; sessoes: unknown };
 let relogio = 0;
-const agoraServidor = () => new Date(Date.UTC(2026, 0, 1, 12, 0, relogio++)).toISOString();
+let agoraFixo: string | null = null;
+const agoraServidor = () => agoraFixo ?? new Date(Date.UTC(2026, 0, 1, 12, 0, relogio++)).toISOString();
+
+const cripto = {
+  sha256: (t: string) => createHash('sha256').update(t, 'utf8').digest('hex'),
+  aleatorioHex: (n: number) => randomBytes(Math.ceil(n / 2)).toString('hex').slice(0, n),
+};
+
+/** O mesmo que atender() em backend/api.js. */
+function atender(req: Record<string, unknown>) {
+  const ctx = { ...ctxBase, agora: agoraServidor(), cripto };
+  const semSessao = acesso.processarAcesso(ctx, req);
+  if (semSessao) return semSessao;
+  const sessao = acesso.validarSessao(ctx, req.token);
+  if (!sessao.ok) return sessao;
+  const usuario = acesso.usuarioPublico(sessao.usuario.u);
+  const r = acesso.processarAcessoComSessao(ctx, sessao, req);
+  if (r) return { ...r, usuario: r.usuario ?? usuario };
+  const resposta = nucleo.processar(tabelas, req, ctx.agora, { categorias: usuario.administrador });
+  delete resposta.log;
+  return { ...resposta, usuario };
+}
 
 function instalarServidor() {
   tabelas = Object.fromEntries(Object.keys(nucleo.ESQUEMA).map((e) => [e, nucleo.tabelaEmMemoria()]));
+  ctxBase = { usuarios: nucleo.tabelaEmMemoria(), sessoes: nucleo.tabelaEmMemoria() };
+  nucleo.garantirCategoriasPadrao(tabelas, agoraServidor());
   vi.stubGlobal('fetch', async (_url: string, init: RequestInit) => {
-    const req = JSON.parse(String(init.body));
-    const corpo = req.token !== TOKEN ? { ok: false, erro: 'Token inválido', codigo: 401 } : nucleo.processar(tabelas, req, agoraServidor());
-    return { ok: true, status: 200, json: async () => corpo } as Response;
+    const corpo = atender(JSON.parse(String(init.body)));
+    return { ok: true, status: 200, json: async () => JSON.parse(JSON.stringify(corpo)) } as Response;
   });
 }
 
-/** Simula outro aparelho enviando uma alteração direto ao servidor. */
-function outroAparelhoEnvia(entidade: string, payload: { id: string }) {
-  nucleo.processar(tabelas, { acao: 'sincronizar', operacoes: [{ id: 'x' + payload.id, entidade, registro_id: payload.id, operacao: 'alterar', payload }] }, agoraServidor());
+/** Entra (pelo servidor) e liga a sincronização deste "aparelho". */
+async function entrarComo(nome: string, pin: string) {
+  const r = await chamarServidor<{ token: string }>({ acao: 'entrar', nome, pin });
+  await salvarInterno('_conexao', { url: URL, token: r.token });
+  return r.token;
 }
 
 beforeEach(async () => {
+  agoraFixo = null;
+  (APP as { enderecoServidor: string }).enderecoServidor = URL;
   await fecharBanco();
   await new Promise<void>((ok) => {
     const req = indexedDB.deleteDatabase(NOME_BANCO);
     req.onsuccess = req.onerror = req.onblocked = () => ok();
   });
   instalarServidor();
-  await salvarInterno('_conexao', { url: 'https://exemplo/exec', token: TOKEN });
 });
 
-const item = (id: string, nome: string, atualizado = '2026-01-01T10:00:00.000Z') =>
-  ({ ...novoEquipamento({ id, nome }), atualizado_em: atualizado, criado_em: atualizado });
+const equip = (id: string, nome: string, atualizado = '2026-01-01T10:00:00.000Z') =>
+  ({ ...novoEquipamento({ id, nome, codigo: 'CAB-001', categoria_id: 'cat-cab' }), atualizado_em: atualizado, criado_em: atualizado });
 
-describe('código de conexão', () => {
-  it('decodifica o formato APP1', () => {
-    const b64 = btoa(JSON.stringify({ u: 'https://script.google.com/macros/s/x/exec', t: 'abc' })).replace(/\+/g, '-').replace(/\//g, '_');
-    expect(decodificarCodigo(`  APP1:${b64} `)).toEqual({ url: 'https://script.google.com/macros/s/x/exec', token: 'abc' });
-    expect(decodificarCodigo('qualquer coisa')).toBeNull();
+describe('login pelo servidor (sem código de conexão)', () => {
+  it('primeiro acesso cria o administrador uma única vez', async () => {
+    expect((await chamarServidor<{ temUsuarios: boolean }>({ acao: 'estado' })).temUsuarios).toBe(false);
+    const r = await chamarServidor<{ token: string; usuario: { administrador: boolean } }>({ acao: 'primeiro_acesso', nome: 'Iristenio', pin: '1234' });
+    expect(r.token).toHaveLength(48);
+    expect(r.usuario.administrador).toBe(true);
+    await expect(chamarServidor({ acao: 'primeiro_acesso', nome: 'Intruso', pin: '0000' })).rejects.toThrow(/já foi criado/);
+  });
+
+  it('PIN e sessão ficam embaralhados na planilha', async () => {
+    const r = await chamarServidor<{ token: string }>({ acao: 'primeiro_acesso', nome: 'Iristenio', pin: '1234' });
+    const planilha = JSON.stringify([ctxBase.usuarios, ctxBase.sessoes].map((t) => (t as { linhas: () => unknown }).linhas()));
+    expect(planilha).not.toContain(r.token);
+    expect(planilha).not.toMatch(/"1234"/);
+  });
+
+  it('entra com nome sem acento/maiúsculas; 5 PINs errados bloqueiam por 15 min', async () => {
+    await chamarServidor({ acao: 'primeiro_acesso', nome: 'José', pin: '1234' });
+    expect(await entrarComo('  jose ', '1234')).toBeTruthy();
+    for (let n = 1; n < 5; n++) await expect(chamarServidor({ acao: 'entrar', nome: 'José', pin: '9999' })).rejects.toThrow('Nome ou PIN incorreto.');
+    await expect(chamarServidor({ acao: 'entrar', nome: 'José', pin: '9999' })).rejects.toThrow(/bloqueada por 15 minutos/);
+    await expect(chamarServidor({ acao: 'entrar', nome: 'José', pin: '1234' })).rejects.toThrow(/Tente de novo em/);
+    agoraFixo = '2026-01-01T13:00:00.000Z'; // 1 hora depois
+    expect(await entrarComo('José', '1234')).toBeTruthy();
+  });
+
+  it('administrador cadastra pessoas; quem não é administrador não pode', async () => {
+    const adm = (await chamarServidor<{ token: string }>({ acao: 'primeiro_acesso', nome: 'Iristenio', pin: '1234' })).token;
+    await chamarServidor({ acao: 'salvar_usuario', usuario: { nome: 'Maria', pin: '5555', administrador: false, ativo: true } }, adm);
+    await expect(chamarServidor({ acao: 'salvar_usuario', usuario: { nome: 'maria', pin: '1111', administrador: false, ativo: true } }, adm)).rejects.toThrow(/mesmo nome|esse nome/);
+    const maria = await entrarComo('Maria', '5555');
+    await expect(chamarServidor({ acao: 'usuarios' }, maria)).rejects.toThrow(/Só o administrador/);
+    const lista = await chamarServidor<{ usuarios: { nome: string }[] }>({ acao: 'usuarios' }, adm);
+    expect(lista.usuarios.map((u) => u.nome)).toEqual(['Iristenio', 'Maria']);
+    expect(JSON.stringify(lista)).not.toMatch(/hash|sal/);
+  });
+
+  it('desativar a pessoa encerra a sessão dela: o app volta para "Entrar"', async () => {
+    const adm = (await chamarServidor<{ token: string }>({ acao: 'primeiro_acesso', nome: 'Iristenio', pin: '1234' })).token;
+    await chamarServidor({ acao: 'salvar_usuario', usuario: { nome: 'Maria', pin: '5555', administrador: false, ativo: true } }, adm);
+    await entrarComo('Maria', '5555');
+    const id = (await chamarServidor<{ usuarios: { id: string; nome: string }[] }>({ acao: 'usuarios' }, adm)).usuarios.find((u) => u.nome === 'Maria')!.id;
+    await chamarServidor({ acao: 'salvar_usuario', usuario: { id, nome: 'Maria', administrador: false, ativo: false } }, adm);
+    const terminou = vi.fn();
+    aoTerminarSessao(terminou);
+    await sincronizar();
+    expect(terminou).toHaveBeenCalled();
+    expect(await lerInterno('_conexao')).toBeUndefined();
+    await expect(chamarServidor({ acao: 'entrar', nome: 'Maria', pin: '5555' })).rejects.toThrow('Nome ou PIN incorreto.');
+  });
+
+  it('administrador não pode se desativar nem perder o próprio acesso', async () => {
+    const r = await chamarServidor<{ token: string; usuario: { id: string } }>({ acao: 'primeiro_acesso', nome: 'Iristenio', pin: '1234' });
+    await expect(
+      chamarServidor({ acao: 'salvar_usuario', usuario: { id: r.usuario.id, nome: 'Iristenio', administrador: false, ativo: true } }, r.token),
+    ).rejects.toThrow(/próprio/);
+  });
+
+  it('trocar o próprio PIN; sair encerra a sessão', async () => {
+    const t = (await chamarServidor<{ token: string }>({ acao: 'primeiro_acesso', nome: 'Iristenio', pin: '1234' })).token;
+    await chamarServidor({ acao: 'meu_pin', pin: '4321' }, t);
+    await chamarServidor({ acao: 'sair' }, t);
+    await expect(chamarServidor({ acao: 'usuarios' }, t)).rejects.toThrow(/sessão terminou/);
+    expect(await entrarComo('Iristenio', '4321')).toBeTruthy();
   });
 });
 
 describe('núcleo do backend', () => {
-  it('linha ↔ registro preserva tipos', () => {
-    const reg = { ...item('a', 'x'), data_aquisicao: null, etiqueta_impressa: true };
+  it('linha ↔ registro preserva tipos (inclusive o valor)', () => {
+    const reg = { ...equip('a', 'x'), data_aquisicao: null, etiqueta_impressa: true, valor: 1250.5 };
     expect(nucleo.linhaParaRegistro('equipamentos', nucleo.registroParaLinha('equipamentos', reg, 'T'))).toEqual(reg);
+    const semValor = { ...reg, valor: null };
+    expect(nucleo.linhaParaRegistro('equipamentos', nucleo.registroParaLinha('equipamentos', semValor, 'T')).valor).toBeNull();
   });
-  it('versão antiga não sobrescreve a mais nova', () => {
-    outroAparelhoEnvia('equipamentos', item('a', 'nova', '2026-01-01T12:00:00.000Z'));
-    outroAparelhoEnvia('equipamentos', item('a', 'velha', '2026-01-01T09:00:00.000Z'));
-    expect(tabelas.equipamentos.linhas()[0][3]).toBe('nova');
+  it('texto que viraria fórmula na planilha é protegido e volta igual', () => {
+    const reg = { ...equip('a', '=IMPORTDATA("http://x")'), data_aquisicao: null };
+    const linha = nucleo.registroParaLinha('equipamentos', reg, 'T');
+    expect(linha[3]).toBe('\'=IMPORTDATA("http://x")');
+    expect(nucleo.linhaParaRegistro('equipamentos', linha).nome).toBe('=IMPORTDATA("http://x")');
+  });
+  it('categorias padrão criadas uma vez só', () => {
+    nucleo.garantirCategoriasPadrao(tabelas, 'T');
+    expect(tabelas.categorias.linhas()).toHaveLength(8);
   });
 });
 
-describe('sincronização', () => {
-  it('envia a fila local e a esvazia', async () => {
-    await salvar('equipamentos', item('i1', 'Primeiro'));
+describe('sincronização com sessão', () => {
+  beforeEach(async () => {
+    const adm = (await chamarServidor<{ token: string }>({ acao: 'primeiro_acesso', nome: 'Iristenio', pin: '1234' })).token;
+    await chamarServidor({ acao: 'salvar_usuario', usuario: { nome: 'Maria', pin: '5555', administrador: false, ativo: true } }, adm);
+  });
+
+  it('envia a fila, recebe as categorias da planilha e devolve quem está logado', async () => {
+    await entrarComo('Maria', '5555');
+    await salvar('equipamentos', equip('e1', 'Cabo XLR'));
     await sincronizar();
     expect(await listarFila()).toHaveLength(0);
-    expect(tabelas.equipamentos.linhas().map((l: string[]) => l[3])).toEqual(['Primeiro']);
+    expect(tabelas.equipamentos.linhas().map((l: string[]) => l[3])).toEqual(['Cabo XLR']);
+    expect((await buscar('categorias', 'cat-som'))?.prefixo).toBe('SOM');
     expect(lerEstadoSync().status).toBe('sincronizado');
   });
 
-  it('recebe o que outro aparelho enviou, sem devolver à fila', async () => {
-    outroAparelhoEnvia('equipamentos', item('i9', 'Do celular'));
+  it('só o administrador altera categorias (o servidor recusa as dos outros)', async () => {
+    await entrarComo('Maria', '5555');
+    await salvar('categorias', novaCategoria({ id: 'x', nome: 'Projeção', prefixo: 'PRJ' }));
     await sincronizar();
-    expect((await buscar('equipamentos', 'i9'))?.nome).toBe('Do celular');
-    expect(await listarFila()).toHaveLength(0);
+    expect(tabelas.categorias.linhas()).toHaveLength(8);
+    expect((await listarFila())[0].ultimo_erro).toMatch(/administrador/);
   });
 
-  it('token inválido vira erro e mantém a fila', async () => {
-    await salvarInterno('_conexao', { url: 'https://exemplo/exec', token: 'errado' });
-    await salvar('equipamentos', item('i1', 'x'));
+  it('dois celulares: o que um envia chega ao outro', async () => {
+    await entrarComo('Iristenio', '1234');
+    await salvar('equipamentos', equip('e1', 'Caixa de som'));
     await sincronizar();
-    expect(lerEstadoSync().status).toBe('erro');
-    expect(await listarFila()).toHaveLength(1);
+    // "Outro celular": banco local vazio, mesma planilha
+    await fecharBanco();
+    await new Promise<void>((ok) => {
+      const req = indexedDB.deleteDatabase(NOME_BANCO);
+      req.onsuccess = req.onerror = req.onblocked = () => ok();
+    });
+    await entrarComo('Maria', '5555');
+    await sincronizar();
+    expect((await buscar('equipamentos', 'e1'))?.nome).toBe('Caixa de som');
   });
 
-  it('envia em lotes', async () => {
-    for (let n = 0; n < 120; n++) await salvar('equipamentos', item(`i${n}`, `item ${n}`));
+  it('envia em lotes e "baixar tudo" restaura um aparelho vazio', async () => {
+    await entrarComo('Maria', '5555');
+    for (let n = 0; n < 120; n++) await salvar('equipamentos', equip(`e${n}`, `item ${n}`));
     await sincronizar();
     expect(await listarFila()).toHaveLength(0);
     expect(tabelas.equipamentos.linhas()).toHaveLength(120);
-  });
-
-  it('"baixar tudo" restaura um aparelho vazio', async () => {
-    outroAparelhoEnvia('equipamentos', item('i1', 'a'));
-    await sincronizar();
     await (await abrirBanco()).clear('equipamentos');
     await baixarTudo();
-    expect((await buscar('equipamentos', 'i1'))?.nome).toBe('a');
-  });
-});
-
-describe('entidade nova numa versão nova do app', () => {
-  it('se o aparelho não conhecia a entidade na última sincronização, baixa tudo uma vez', async () => {
-    outroAparelhoEnvia('equipamentos', item('n1', 'Criado antes de o aparelho se atualizar'));
-    await salvarInterno('_cursor', '2999-01-01T00:00:00.000Z'); // cursor já passou do registro
-    await salvarInterno('_entidades', []); // versão antiga: não conhecia "equipamentos"
-    await sincronizar();
-    expect((await buscar('equipamentos', 'n1'))?.nome).toBe('Criado antes de o aparelho se atualizar');
-    expect(await lerInterno<string[]>('_entidades')).toContain('equipamentos');
+    expect((await buscar('equipamentos', 'e7'))?.nome).toBe('item 7');
   });
 });

@@ -3,6 +3,9 @@ import {
   codigoAoMudarCategoria,
   descreverCodigos,
   filtrarEquipamentos,
+  formatarReais,
+  lerReais,
+  resolverCodigosRepetidos,
   gerarCodigos,
   locaisUsados,
   novoEquipamento,
@@ -89,5 +92,43 @@ describe('lista', () => {
     const r = resumir([...lista, eq({ codigo: 'CAB-020', estado: 'ruim', etiqueta_impressa: true })]);
     expect(r).toMatchObject({ ativos: 4, semEtiqueta: 3, precisamAtencao: 1, baixados: 1 });
     expect(r.porCategoria).toEqual({ 'cat-som': 1, 'cat-cab': 3 });
+  });
+});
+
+describe('códigos repetidos (dois celulares sem internet)', () => {
+  it('renumera quem não tem etiqueta; mantém quem tem', () => {
+    const a = eq({ codigo: 'CAB-005', criado_em: '2026-01-02T00:00:00Z' });
+    const b = eq({ codigo: 'CAB-005', criado_em: '2026-01-01T00:00:00Z', etiqueta_impressa: true });
+    const c = eq({ codigo: 'CAB-006', criado_em: '2026-01-03T00:00:00Z' });
+    const r = resolverCodigosRepetidos([a, b, c]);
+    expect(r.renumerar.map((e) => [e.id, e.codigo])).toEqual([[a.id, 'CAB-007']]);
+    expect(r.conflitos).toEqual([]);
+  });
+  it('sem etiqueta: fica o mais antigo; dois impressos viram conflito', () => {
+    const a = eq({ codigo: 'SOM-001', criado_em: '2026-01-02T00:00:00Z' });
+    const b = eq({ codigo: 'SOM-001', criado_em: '2026-01-01T00:00:00Z' });
+    expect(resolverCodigosRepetidos([a, b]).renumerar.map((e) => [e.id, e.codigo])).toEqual([[a.id, 'SOM-002']]);
+    const p1 = eq({ codigo: 'MIC-001', etiqueta_impressa: true });
+    const p2 = eq({ codigo: 'MIC-001', etiqueta_impressa: true });
+    const r = resolverCodigosRepetidos([p1, p2, eq({ codigo: 'MIC-001', status: 'excluido' })]);
+    expect(r.renumerar).toEqual([]);
+    expect(r.conflitos).toHaveLength(1);
+  });
+});
+
+describe('valor do bem', () => {
+  it('lê o valor digitado de vários jeitos', () => {
+    expect(lerReais('')).toBeNull();
+    expect(lerReais('1.250,50')).toBe(1250.5);
+    expect(lerReais('R$ 80')).toBe(80);
+    expect(lerReais('1250.5')).toBe(1250.5);
+    expect(lerReais('1.250')).toBe(1250);
+    expect(lerReais('12,345')).toBeNaN();
+    expect(lerReais('abc')).toBeNaN();
+    expect(formatarReais(1250.5)).toBe('R$ 1.250,50');
+  });
+  it('soma no resumo só os ativos com valor', () => {
+    const r = resumir([eq({ codigo: 'A-1', valor: 100 }), eq({ codigo: 'A-2', valor: null }), eq({ codigo: 'A-3', valor: 50, status: 'baixado' })]);
+    expect([r.valorTotal, r.comValor, r.ativos]).toEqual([100, 1, 2]);
   });
 });

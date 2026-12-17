@@ -3,14 +3,15 @@ import { useEffect, useState } from 'preact/hooks';
 import type { Config, Tema } from '../../dominio/tipos';
 import { salvarConfig } from '../../dados/repositorio';
 import { useConfig } from '../../dados/ganchos';
-import { baixarTudo, conectar, desconectar, ErroApi, sincronizar } from '../../sync/motor';
+import { baixarTudo, sincronizar } from '../../sync/motor';
 import { APP } from '../../app.config';
 import { descreverUltimaSync, ROTULO_STATUS, useSync } from '../../sync/ganchos';
 import { useEstado } from '../estado';
 import { aplicarTema } from '../tema';
 import { useEntidade } from '../../dados/ganchos';
 import { ordenarCategorias } from '../../dominio/categorias';
-import { usuariosAtivos } from '../../dominio/usuarios';
+import { ordenarUsuarios } from '../../dominio/usuarios';
+import { usePessoas } from '../acoes/pessoas';
 import { useSessao, useUsuario } from '../sessao';
 import { AJUSTE_MAX_X, AJUSTE_MAX_Y, POR_FOLHA } from '../../dominio/etiquetas';
 import { novoEquipamento } from '../../dominio/equipamentos';
@@ -35,15 +36,19 @@ export function TelaAjustes() {
   );
 }
 
-/* ---------------- Conta, usuários e categorias ---------------- */
+/* ---------------- Conta, pessoas e categorias ---------------- */
 
 function CartaoConta() {
   const eu = useUsuario();
   const { sair } = useSessao();
   const { abrirPainel, perguntar } = useEstado();
-  async function aoSair() {
-    const r = await perguntar('Sair do app neste aparelho?', [{ valor: 'sim', rotulo: 'Sair' }], 'Para entrar de novo, basta o PIN.');
-    if (r) await sair();
+  async function aoSair(trocar: boolean) {
+    const r = await perguntar(
+      trocar ? 'Trocar de usuário?' : 'Sair do app neste aparelho?',
+      [{ valor: 'sim', rotulo: trocar ? 'Trocar' : 'Sair' }],
+      trocar ? 'Você sai e a outra pessoa entra com o nome e o PIN dela.' : 'Para entrar de novo, basta o PIN.',
+    );
+    if (r) await sair(trocar);
   }
   return (
     <section class="cartao">
@@ -54,7 +59,8 @@ function CartaoConta() {
       </p>
       <div class="linha">
         <button class="botao" onClick={() => abrirPainel({ tipo: 'meu-pin' })}>Trocar meu PIN</button>
-        <button class="botao perigo" onClick={aoSair}>Sair</button>
+        <button class="botao" onClick={() => aoSair(true)}>Trocar de usuário</button>
+        <button class="botao perigo" onClick={() => aoSair(false)}>Sair</button>
       </div>
     </section>
   );
@@ -63,29 +69,31 @@ function CartaoConta() {
 function CartaoUsuarios() {
   const eu = useUsuario();
   const { abrirPainel } = useEstado();
-  const todos = useEntidade('usuarios');
+  const { pessoas, erro } = usePessoas();
   if (!eu.administrador) return null;
-  const ativos = usuariosAtivos(todos);
-  const inativos = todos.filter((u) => u.status === 'inativo');
   return (
     <section class="cartao">
       <h2>Pessoas que usam o app</h2>
-      <ul class="lista-itens compacta">
-        {[...ativos, ...inativos].map((u) => (
-          <li key={u.id}>
-            <button class={`linha-item${u.status === 'inativo' ? ' baixado' : ''}`} onClick={() => abrirPainel({ tipo: 'usuario', id: u.id })}>
-              <span class="linha-item-texto">
-                <strong>{u.nome}</strong>
-                <small>{[u.administrador && 'Administrador', u.status === 'inativo' && 'Inativo', u.id === eu.id && 'você'].filter(Boolean).join(' · ') || 'Usuário'}</small>
-              </span>
-            </button>
-          </li>
-        ))}
-      </ul>
+      {!pessoas ? (
+        <p class="dica">{erro ? `Sem conexão com o servidor (${erro.replace(/\. O app.*$/, '')}). A lista precisa de internet.` : 'Carregando…'}</p>
+      ) : (
+        <ul class="lista-itens compacta">
+          {ordenarUsuarios(pessoas).map((u) => (
+            <li key={u.id}>
+              <button class={`linha-item${u.ativo ? '' : ' baixado'}`} onClick={() => abrirPainel({ tipo: 'usuario', id: u.id })}>
+                <span class="linha-item-texto">
+                  <strong>{u.nome}</strong>
+                  <small>{[u.administrador && 'Administrador', !u.ativo && 'Inativo', u.id === eu.id && 'você'].filter(Boolean).join(' · ') || 'Usuário'}</small>
+                </span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
       <div class="linha">
-        <button class="botao primario" onClick={() => abrirPainel({ tipo: 'usuario' })}>Cadastrar pessoa</button>
+        <button class="botao primario" disabled={!pessoas} onClick={() => abrirPainel({ tipo: 'usuario' })}>Cadastrar pessoa</button>
       </div>
-      <p class="dica">Toque numa pessoa para trocar o PIN dela (se esqueceu) ou desativá-la.</p>
+      <p class="dica">Toque numa pessoa para trocar o PIN dela (se esqueceu) ou desativá-la. Precisa de internet.</p>
     </section>
   );
 }
@@ -169,44 +177,19 @@ function CartaoImpressao() {
   );
 }
 
-/* ---------------- Conexão com o Google ---------------- */
+/* ---------------- Sincronização ---------------- */
 
 function CartaoGoogle() {
   const sync = useSync();
-  const { avisar, perguntar } = useEstado();
-  const [codigo, setCodigo] = useState('');
+  const eu = useUsuario();
+  const { avisar } = useEstado();
   const [ocupado, setOcupado] = useState(false);
-  const [erro, setErro] = useState('');
   const [, forcarRelogio] = useState(0);
 
   useEffect(() => {
     const id = setInterval(() => forcarRelogio((n) => n + 1), 30_000);
     return () => clearInterval(id);
   }, []);
-
-  async function aoConectar(e: Event) {
-    e.preventDefault();
-    setOcupado(true);
-    setErro('');
-    try {
-      await conectar(codigo);
-      setCodigo('');
-      avisar({ texto: 'Conectado ao Google! Seus dados estão sendo enviados à planilha.' });
-    } catch (x) {
-      setErro(x instanceof ErroApi ? x.message : 'Não foi possível conectar.');
-    } finally {
-      setOcupado(false);
-    }
-  }
-
-  async function aoDesconectar() {
-    const r = await perguntar(
-      'Desconectar deste aparelho?',
-      [{ valor: 'sim', rotulo: 'Desconectar', estilo: 'perigo' }],
-      'Os dados continuam aqui e na planilha. Alterações feitas depois ficarão só neste aparelho até conectar de novo.',
-    );
-    if (r) await desconectar();
-  }
 
   async function aoBaixarTudo() {
     setOcupado(true);
@@ -215,67 +198,37 @@ function CartaoGoogle() {
     avisar({ texto: 'Dados da planilha conferidos' });
   }
 
-  const conectado = sync.status !== 'desconectado';
-
   return (
     <section class="cartao">
-      <h2>Sincronização com o Google</h2>
-      {!conectado ? (
-        <form class="formulario" onSubmit={aoConectar}>
-          <p class="dica">
-            Conecte o app à sua conta Google para guardar tudo numa planilha (backup) e sincronizar entre os seus
-            aparelhos.
-          </p>
-          <textarea
-            class="campo codigo"
-            rows={3}
-            placeholder="Cole aqui o código de conexão (começa com APP1:)"
-            value={codigo}
-            onInput={(e) => setCodigo(e.currentTarget.value)}
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellcheck={false}
-          />
-          {erro && <p class="erros" role="alert">{erro}</p>}
-          <div class="linha">
-            <button type="submit" class="botao primario" disabled={ocupado || !codigo.trim()}>
-              {ocupado ? 'Conectando…' : 'Conectar'}
-            </button>
-          </div>
-        </form>
-      ) : (
-        <div class="sync-painel">
-          <div class={`sync-status ${sync.status}`}>
-            <span class={`status-ponto ${sync.status}`} />
-            <strong>{ROTULO_STATUS[sync.status]}</strong>
-            <span>
-              {sync.pendentes > 0 ? `${sync.pendentes} alteraç${sync.pendentes > 1 ? 'ões' : 'ão'} a enviar · ` : ''}
-              última sincronização: {descreverUltimaSync(sync.ultimaSync)}
-            </span>
-          </div>
-          {sync.erro && <p class="erros" role="alert">{sync.erro}</p>}
-          <div class="linha">
-            <button class="botao primario" disabled={sync.status === 'sincronizando'} onClick={() => sincronizar()}>
-              Sincronizar agora
-            </button>
-            {sync.planilha && (
-              <a class="botao" href={sync.planilha} target="_blank" rel="noopener noreferrer">
-                Abrir planilha
-              </a>
-            )}
-            <button class="botao" disabled={ocupado} onClick={aoBaixarTudo}>
-              Baixar tudo da planilha
-            </button>
-            <button class="botao perigo" onClick={aoDesconectar}>
-              Desconectar
-            </button>
-          </div>
-          <p class="dica">
-            A sincronização acontece sozinha: ao abrir o app, alguns segundos após cada alteração, quando a internet
-            volta e a cada 5 minutos.
-          </p>
+      <h2>Sincronização</h2>
+      <div class="sync-painel">
+        <div class={`sync-status ${sync.status}`}>
+          <span class={`status-ponto ${sync.status}`} />
+          <strong>{ROTULO_STATUS[sync.status]}</strong>
+          <span>
+            {sync.pendentes > 0 ? `${sync.pendentes} alteraç${sync.pendentes > 1 ? 'ões' : 'ão'} a enviar · ` : ''}
+            última sincronização: {descreverUltimaSync(sync.ultimaSync)}
+          </span>
         </div>
-      )}
+        {sync.erro && <p class="erros" role="alert">{sync.erro}</p>}
+        <div class="linha">
+          <button class="botao primario" disabled={sync.status === 'sincronizando'} onClick={() => sincronizar()}>
+            Sincronizar agora
+          </button>
+          <button class="botao" disabled={ocupado} onClick={aoBaixarTudo}>
+            Baixar tudo de novo
+          </button>
+          {eu.administrador && sync.planilha && (
+            <a class="botao" href={sync.planilha} target="_blank" rel="noopener noreferrer">
+              Abrir planilha
+            </a>
+          )}
+        </div>
+        <p class="dica">
+          Tudo fica guardado na planilha do Google e chega aos outros celulares sozinho: ao abrir o app, logo depois de cada
+          alteração, quando a internet volta e a cada 5 minutos. Sem internet, o app continua funcionando e envia depois.
+        </p>
+      </div>
     </section>
   );
 }

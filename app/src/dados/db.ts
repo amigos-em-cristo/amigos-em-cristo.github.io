@@ -3,12 +3,13 @@
 // ► Nova entidade? Acrescente a loja em AppDB e crie-a num bloco `if (versaoAntiga < N)`,
 //   aumentando VERSAO. Nunca altere blocos antigos (os aparelhos já instalados dependem deles).
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
-import type { Categoria, Equipamento, ItemFila, Usuario } from '../dominio/tipos';
+import type { Categoria, Equipamento, ItemFila } from '../dominio/tipos';
 
 export interface AppDB extends DBSchema {
   equipamentos: { key: string; value: Equipamento };
   categorias: { key: string; value: Categoria };
-  usuarios: { key: string; value: Usuario };
+  /** Sem uso desde a Etapa 3 (usuários ficam só no servidor); mantida porque já existe nos aparelhos. */
+  usuarios: { key: string; value: { id: string } };
   fila_sync: { key: string; value: ItemFila; indexes: { registro_id: string } };
   config: { key: string; value: { chave: string; valor: unknown } };
 }

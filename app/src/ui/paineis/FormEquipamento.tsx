@@ -4,6 +4,11 @@ import type { Equipamento, EstadoConservacao, Origem } from '../../dominio/tipos
 import {
   codigoAoMudarCategoria,
   descreverCodigos,
+  formatarCodigo,
+  formatarReais,
+  lerCodigo,
+  proximoNumero,
+  lerReais,
   gerarCodigos,
   locaisUsados,
   MOTIVOS_BAIXA,
@@ -33,6 +38,7 @@ export function FormEquipamento({ id, categoriaId }: { id?: string; categoriaId?
   const [quantidade, setQuantidade] = useState('1');
   const [erros, setErros] = useState<string[]>([]);
   const [mais, setMais] = useState(false);
+  const [valorTexto, setValorTexto] = useState('');
   const nomeRef = useRef<HTMLInputElement>(null);
   const novo = !id;
 
@@ -41,6 +47,7 @@ export function FormEquipamento({ id, categoriaId }: { id?: string; categoriaId?
       const existente = id ? await buscar('equipamentos', id) : undefined;
       setEq(existente ?? novoEquipamento({ id: novoId(), categoria_id: categoriaId ?? '', cadastrado_por: usuario.nome }));
       setMais(!!existente && !!(existente.marca_modelo || existente.numero_serie || existente.origem || existente.data_aquisicao || existente.observacoes));
+      setValorTexto(existente?.valor != null ? formatarReais(existente.valor).replace('R$', '').trim() : '');
       setQuantidade('1');
       setErros([]);
       if (!existente) setTimeout(() => nomeRef.current?.focus(), 50);
@@ -76,6 +83,7 @@ export function FormEquipamento({ id, categoriaId }: { id?: string; categoriaId?
       marca_modelo: eq!.marca_modelo.trim(),
       numero_serie: eq!.numero_serie.trim(),
       observacoes: eq!.observacoes.trim(),
+      valor: lerReais(valorTexto),
     };
     const problemas = validarEquipamento(final, novo ? qtd : 1);
     setErros(problemas);
@@ -130,6 +138,21 @@ export function FormEquipamento({ id, categoriaId }: { id?: string; categoriaId?
         <strong>{codigoPrevisto}</strong>
         {!novo && (eq.etiqueta_impressa ? <small>Etiqueta impressa</small> : <small class="pendente">Sem etiqueta</small>)}
       </div>
+      {!novo && todos.some((t) => t.id !== eq.id && t.status !== 'excluido' && t.codigo === eq.codigo) && (
+        <div class="alerta">
+          Outro equipamento tem o mesmo código (cadastrados ao mesmo tempo em dois celulares sem internet).{' '}
+          <button
+            type="button"
+            class="botao"
+            onClick={() => {
+              const prefixo = lerCodigo(eq.codigo)?.prefixo ?? categoria?.prefixo ?? 'OUT';
+              mudar({ codigo: formatarCodigo(prefixo, proximoNumero(prefixo, todos, eq.id)), etiqueta_impressa: false });
+            }}
+          >
+            Gerar código novo
+          </button>
+        </div>
+      )}
       {eq.status === 'baixado' && <p class="alerta">Este equipamento recebeu baixa ({eq.motivo_baixa || 'sem motivo'}).</p>}
 
       <label class="rotulo">
@@ -178,6 +201,15 @@ export function FormEquipamento({ id, categoriaId }: { id?: string; categoriaId?
         <datalist id="locais">
           {locaisUsados(todos).map((l) => <option key={l} value={l} />)}
         </datalist>
+      </label>
+
+      <label class="rotulo">
+        Valor do bem {novo && qtd > 1 ? '(de cada um)' : ''}
+        <span class="campo-reais">
+          <span>R$</span>
+          <input class="campo" inputMode="decimal" placeholder="0,00 (opcional)" value={valorTexto} onInput={(e) => setValorTexto(e.currentTarget.value)} />
+        </span>
+        <small class="dica">Só quem entra no app vê o valor; ele não aparece na lista do QR code.</small>
       </label>
 
       <fieldset>

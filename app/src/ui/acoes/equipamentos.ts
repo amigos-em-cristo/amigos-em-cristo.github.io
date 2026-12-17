@@ -1,7 +1,6 @@
 // Ações da interface: gravam localmente e devolvem a função "Desfazer".
-import type { Categoria, Equipamento, Usuario } from '../../dominio/tipos';
+import type { Categoria, Equipamento } from '../../dominio/tipos';
 import { gerarCodigos } from '../../dominio/equipamentos';
-import { embaralharPin } from '../../dominio/usuarios';
 import { gravar, listarTodos, novoId, salvar, type Alteracao } from '../../dados/repositorio';
 
 export type Desfazer = () => Promise<void>;
@@ -61,11 +60,4 @@ export async function salvarCategoria(c: Categoria): Promise<Desfazer> {
   return async () => {
     await salvar('categorias', anterior ?? { ...c, status: 'inativa' });
   };
-}
-
-/** Grava o usuário; se `pin` vier preenchido, troca o PIN. */
-export async function salvarUsuario(u: Usuario, pin?: string): Promise<Usuario> {
-  const final = pin ? { ...u, pin_hash: await embaralharPin(u.id, pin) } : u;
-  await salvar('usuarios', final);
-  return final;
 }

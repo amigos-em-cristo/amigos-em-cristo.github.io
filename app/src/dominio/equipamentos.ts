@@ -30,6 +30,7 @@ export function novoEquipamento(campos: Partial<Equipamento> & { id: Id }, agora
     estado: 'bom',
     origem: '',
     data_aquisicao: null,
+    valor: null,
     observacoes: '',
     etiqueta_impressa: false,
     cadastrado_por: '',
@@ -90,10 +91,33 @@ export function codigoAoMudarCategoria(e: Equipamento, nova: Categoria, todos: E
   return formatarCodigo(nova.prefixo, proximoNumero(nova.prefixo, todos, e.id));
 }
 
+/* ---------------- Valor do bem ---------------- */
+
+const fmtReais = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+
+export function formatarReais(valor: number): string {
+  return fmtReais.format(valor).replace(/\u00a0/g, ' ');
+}
+
+/**
+ * Texto digitado → número em reais. Aceita "1.250,50", "1250,5", "1250.50", "R$ 80".
+ * Vazio → null. Texto inválido → NaN.
+ */
+export function lerReais(texto: string): number | null {
+  let t = texto.replace(/R\$|\s/g, '');
+  if (!t) return null;
+  if (t.includes(',')) t = t.replace(/\./g, '').replace(',', '.');
+  else if (/^\d{1,3}(\.\d{3})+$/.test(t)) t = t.replace(/\./g, ''); // "1.250" = mil duzentos e cinquenta
+  if (!/^\d+(\.\d{1,2})?$/.test(t)) return NaN;
+  return Math.round(Number(t) * 100) / 100;
+}
+
 /* ---------------- Validação ---------------- */
 
-export function validarEquipamento(e: Pick<Equipamento, 'nome' | 'categoria_id'>, quantidade = 1): string[] {
+export function validarEquipamento(e: Pick<Equipamento, 'nome' | 'categoria_id'> & { valor?: number | null }, quantidade = 1): string[] {
   const erros: string[] = [];
+  if (e.valor !== undefined && e.valor !== null && (Number.isNaN(e.valor) || e.valor < 0 || e.valor > 10_000_000))
+    erros.push('Valor inválido. Escreva só o número, ex.: 1.250,00');
   if (!e.nome.trim()) erros.push('Informe o nome do equipamento.');
   if (!e.categoria_id) erros.push('Escolha a categoria.');
   if (!Number.isInteger(quantidade) || quantidade < 1 || quantidade > QTD_MAXIMA_LOTE)
@@ -154,6 +178,9 @@ export function locaisUsados(lista: Equipamento[]): string[] {
 }
 
 export interface Resumo {
+  /** Soma dos valores informados (só ativos) e quantos têm valor. */
+  valorTotal: number;
+  comValor: number;
   ativos: number;
   semEtiqueta: number;
   precisamAtencao: number;
@@ -162,14 +189,53 @@ export interface Resumo {
 }
 
 export function resumir(lista: Equipamento[]): Resumo {
-  const r: Resumo = { ativos: 0, semEtiqueta: 0, precisamAtencao: 0, baixados: 0, porCategoria: {} };
+  const r: Resumo = { valorTotal: 0, comValor: 0, ativos: 0, semEtiqueta: 0, precisamAtencao: 0, baixados: 0, porCategoria: {} };
   for (const e of lista) {
     if (e.status === 'baixado') r.baixados++;
     if (e.status !== 'ativo') continue;
     r.ativos++;
+    if (e.valor !== null && e.valor !== undefined && !Number.isNaN(e.valor)) {
+      r.valorTotal += e.valor;
+      r.comValor++;
+    }
     if (!e.etiqueta_impressa) r.semEtiqueta++;
     if (e.estado === 'ruim' || e.estado === 'sem_funcionar') r.precisamAtencao++;
     r.porCategoria[e.categoria_id] = (r.porCategoria[e.categoria_id] ?? 0) + 1;
   }
   return r;
+}
+
+/* ---------------- Códigos repetidos (regra 4) ---------------- */
+
+/**
+ * Dois celulares sem internet podem gerar o mesmo código. Depois de sincronizar:
+ * - fica com o código quem já tem etiqueta impressa (ou, se nenhum tem, o cadastrado primeiro);
+ * - os outros SEM etiqueta ganham o próximo número livre;
+ * - se mais de um já tem etiqueta impressa, não dá para resolver sozinho → `conflitos` (aviso no Início).
+ * Determinístico: todos os aparelhos chegam ao mesmo resultado com os mesmos dados.
+ */
+export function resolverCodigosRepetidos(todos: Equipamento[]): { renumerar: Equipamento[]; conflitos: Equipamento[][] } {
+  const vivos = todos.filter((e) => e.status !== 'excluido');
+  const grupos = new Map<string, Equipamento[]>();
+  for (const e of vivos) grupos.set(e.codigo, [...(grupos.get(e.codigo) ?? []), e]);
+  const renumerar: Equipamento[] = [];
+  const conflitos: Equipamento[][] = [];
+  const base = [...todos];
+  const ordem = (a: Equipamento, b: Equipamento) =>
+    Number(b.etiqueta_impressa) - Number(a.etiqueta_impressa) || a.criado_em.localeCompare(b.criado_em) || a.id.localeCompare(b.id);
+  for (const [codigo, grupo] of [...grupos].sort(([a], [b]) => a.localeCompare(b))) {
+    if (grupo.length < 2) continue;
+    const [, ...outros] = [...grupo].sort(ordem);
+    const impressos = grupo.filter((e) => e.etiqueta_impressa);
+    if (impressos.length > 1) conflitos.push(impressos);
+    const prefixo = lerCodigo(codigo)?.prefixo;
+    if (!prefixo) continue;
+    for (const e of outros) {
+      if (e.etiqueta_impressa) continue;
+      const novo = { ...e, codigo: formatarCodigo(prefixo, proximoNumero(prefixo, base)) };
+      base.push(novo);
+      renumerar.push(novo);
+    }
+  }
+  return { renumerar, conflitos };
 }

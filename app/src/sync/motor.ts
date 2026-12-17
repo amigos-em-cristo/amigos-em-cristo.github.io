@@ -3,7 +3,8 @@
 // Um ciclo = uma ou mais chamadas "sincronizar" ao backend. Cada chamada:
 //   1) envia um lote da fila local (até 50 alterações);
 //   2) recebe tudo o que o servidor recebeu depois do último cursor (de qualquer aparelho).
-import type { Entidade, ItemFila, Registro } from '../dominio/tipos';
+import type { Entidade, ItemFila, Registro, Usuario } from '../dominio/tipos';
+import { APP } from '../app.config';
 import { ENTIDADES } from '../dominio/tipos';
 import {
   aoGravarLocal,
@@ -36,26 +37,22 @@ const INTERVALO_MS = 5 * 60_000;
 const ESPERA_ENVIO_MS = 2_500;
 const FALHAS_PARA_ERRO = 5;
 
-/* ---------------- Código de conexão ---------------- */
+/* ---------------- Sessão ---------------- */
+// Não há código de conexão (regra de 17/12/2026): o endereço do servidor é fixo (app.config.ts) e o "token"
+// é o código de sessão que o servidor devolve quando a pessoa entra com nome + PIN (ui/sessao.tsx).
 
-/** Prefixo do código de conexão (o backend usa o mesmo, em configurar.js). */
-export const PREFIXO_CODIGO = 'APP1:';
+/** Avisos de que a sessão terminou no servidor (ex.: pessoa desativada) — a tela volta para "Entrar". */
+const ouvintesSessao = new Set<() => void>();
+export function aoTerminarSessao(fn: () => void): () => void {
+  ouvintesSessao.add(fn);
+  return () => ouvintesSessao.delete(fn);
+}
 
-/** "APP1:<base64url de {u, t}>" → conexão. */
-export function decodificarCodigo(codigo: string): Conexao | null {
-  const limpo = codigo.trim().replace(/\s+/g, '');
-  if (!limpo.startsWith(PREFIXO_CODIGO)) return null;
-  try {
-    const b64 = limpo.slice(PREFIXO_CODIGO.length).replace(/-/g, '+').replace(/_/g, '/');
-    const bytes = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
-    const json = JSON.parse(new TextDecoder().decode(bytes));
-    // http://localhost só é aceito para testes com o servidor falso
-    const urlValida = typeof json.u === 'string' && (json.u.startsWith('https://') || json.u.startsWith('http://localhost:'));
-    if (!urlValida || typeof json.t !== 'string') return null;
-    return { url: json.u, token: json.t };
-  } catch {
-    return null;
-  }
+/** Avisos de dados novos do usuário logado (ex.: virou administrador em outro aparelho). */
+const ouvintesUsuario = new Set<(u: Usuario) => void>();
+export function aoAtualizarUsuario(fn: (u: Usuario) => void): () => void {
+  ouvintesUsuario.add(fn);
+  return () => ouvintesUsuario.delete(fn);
 }
 
 /* ---------------- Estado observável ---------------- */
@@ -95,6 +92,7 @@ interface RespostaSync {
   cursor?: string;
   planilha?: string;
   versao?: number;
+  usuario?: Usuario;
 }
 
 const esperar = (ms: number) => new Promise((ok) => setTimeout(ok, ms));
@@ -146,27 +144,34 @@ async function chamar(conexao: Conexao, corpo: object): Promise<RespostaSync> {
   throw new ErroApi(`${ultimoErro}. O app tentará de novo sozinho em instantes.`);
 }
 
-/* ---------------- Conectar / desconectar ---------------- */
-
-/** Testa o código de conexão e, se funcionar, guarda e dispara a primeira sincronização. */
-export async function conectar(codigo: string): Promise<void> {
-  const conexao = decodificarCodigo(codigo);
-  if (!conexao) throw new ErroApi('Código de conexão inválido. Ele começa com "APP1:".');
-  if (/\/dev\/?$/.test(conexao.url)) {
-    throw new ErroApi('Este código aponta para o endereço de teste do Apps Script (/dev), que exige login. Execute configurar() de novo para gerar um código com o endereço público.');
-  }
-  const r = await chamar(conexao, { acao: 'ping' });
-  await salvarInterno('_conexao', { ...conexao, planilha: r.planilha });
-  await salvarInterno('_cursor', undefined);
-  definir({ planilha: r.planilha ?? null, erro: null });
-  await sincronizar();
+/** Tarefas que rodam após cada sincronização bem-sucedida (ex.: resolver códigos repetidos). */
+const depois = new Set<() => Promise<void>>();
+export function depoisDeSincronizar(fn: () => Promise<void>): () => void {
+  depois.add(fn);
+  return () => depois.delete(fn);
 }
 
-export async function desconectar() {
-  await salvarInterno('_conexao', undefined);
+/* ---------------- Chamadas diretas (login, usuários) ---------------- */
+
+/** Chama o servidor fixo do app. Erros do servidor (PIN errado…) chegam como ErroApi com a mensagem dele. */
+export async function chamarServidor<T = Record<string, unknown>>(corpo: object, token = ''): Promise<T & { usuario?: Usuario }> {
+  if (!APP.enderecoServidor) throw new ErroApi('O servidor ainda não foi instalado.');
+  return (await chamar({ url: APP.enderecoServidor, token }, corpo)) as unknown as T & { usuario?: Usuario };
+}
+
+/** Depois de entrar: guarda a conexão (servidor + código de sessão) e sincroniza tudo. */
+export async function ligarSessao(token: string, url = APP.enderecoServidor) {
+  await salvarInterno('_conexao', { url, token });
   await salvarInterno('_cursor', undefined);
+  definir({ erro: null });
+  void sincronizar();
+}
+
+/** Ao sair: esquece a conexão (os dados continuam no aparelho para o próximo login). */
+export async function desligarSessao() {
+  await salvarInterno('_conexao', undefined);
   definir({ planilha: null, erro: null });
-  await atualizarStatus();
+  await atualizarStatus(null);
 }
 
 /**
@@ -261,6 +266,8 @@ async function ciclo() {
       await confirmarEnvio(sucessos);
       if (falhas.length) await registrarFalhas(falhas);
       await aplicarRemotos(r.dados ?? {});
+      if (r.usuario) ouvintesUsuario.forEach((fn) => fn(r.usuario!));
+      if (r.planilha) await salvarInterno('_conexao', { ...conexao, planilha: r.planilha });
       if (r.cursor) await salvarInterno('_cursor', r.cursor);
       await salvarInterno('_entidades', [...ENTIDADES]);
 
@@ -271,13 +278,20 @@ async function ciclo() {
     } while (fila.length && voltas < 50);
 
     falhasSeguidas = 0;
+    for (const fn of depois) await fn().catch((e) => console.error(e));
     const agora = new Date().toISOString();
     await salvarInterno('_ultima_sync', agora);
     definir({ ultimaSync: agora });
     await atualizarStatus(null);
   } catch (e) {
+    if (e instanceof ErroApi && e.codigo === 401) {
+      // Sessão encerrada no servidor (pessoa desativada ou saiu): volta para a tela Entrar
+      await desligarSessao();
+      ouvintesSessao.forEach((fn) => fn());
+      return;
+    }
     falhasSeguidas++;
-    const msg = e instanceof ErroApi && e.codigo === 401 ? 'O código de conexão não é mais válido — conecte de novo.' : e instanceof Error ? e.message : String(e);
+    const msg = e instanceof Error ? e.message : String(e);
     await atualizarStatus(semInternet() ? null : msg);
     // RS06 — nova tentativa com intervalo crescente (5 s, 15 s, 45 s… até 5 min)
     const espera = Math.min(INTERVALO_MS, 5_000 * 3 ** (falhasSeguidas - 1));

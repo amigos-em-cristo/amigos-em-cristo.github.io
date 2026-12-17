@@ -1,5 +1,5 @@
 // Início: saudação, números gerais e totais por categoria.
-import { resumir } from '../../dominio/equipamentos';
+import { formatarReais, resolverCodigosRepetidos, resumir } from '../../dominio/equipamentos';
 import { ordenarCategorias } from '../../dominio/categorias';
 import { useEntidade } from '../../dados/ganchos';
 import { useEstado } from '../estado';
@@ -14,6 +14,7 @@ export function TelaInicio() {
   const todos = useEntidade('equipamentos');
   const categorias = ordenarCategorias(useEntidade('categorias'));
   const r = resumir(todos);
+  const { conflitos } = resolverCodigosRepetidos(todos);
 
   return (
     <>
@@ -25,6 +26,13 @@ export function TelaInicio() {
         </div>
       </header>
       <div class="conteudo">
+        {conflitos.map((grupo) => (
+          <p key={grupo[0].codigo} class="alerta">
+            <strong>Código repetido: {grupo[0].codigo}.</strong> {grupo.length} equipamentos já têm etiqueta com esse código (
+            {grupo.map((e) => e.nome).join('; ')}). Abra um deles em Equipamentos, toque em <strong>Gerar código novo</strong> e
+            imprima a etiqueta dele de novo.
+          </p>
+        ))}
         <div class="numeros">
           <button class="numero" onClick={() => irPara('equipamentos')}>
             <strong>{r.ativos}</strong>
@@ -58,6 +66,12 @@ export function TelaInicio() {
                   </li>
                 ))}
             </ul>
+            {r.comValor > 0 && (
+              <p class="valor-total">
+                Valor dos bens: <strong>{formatarReais(r.valorTotal)}</strong>
+                {r.comValor < r.ativos && <small> ({r.comValor} de {r.ativos} com valor informado)</small>}
+              </p>
+            )}
           </section>
           <section class="cartao">
             <h2>

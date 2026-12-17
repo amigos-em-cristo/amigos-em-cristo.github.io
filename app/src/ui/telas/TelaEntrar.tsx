@@ -1,34 +1,38 @@
-// Tela Entrar: escolher o nome (o aparelho lembra o último) e digitar o PIN de 4 dígitos.
-// No primeiro uso (nenhum usuário), cria o administrador.
+// Tela Entrar: nome (o aparelho lembra o último) + PIN de 4 dígitos, conferidos pelo servidor.
+// Sem código de conexão. Enquanto a planilha não tiver nenhum usuário, mostra "Primeiro acesso".
 import { useEffect, useState } from 'preact/hooks';
-import type { Usuario } from '../../dominio/tipos';
-import { novoUsuario, pinValido, usuariosAtivos, validarUsuario } from '../../dominio/usuarios';
-import { useEntidade } from '../../dados/ganchos';
-import { novoId } from '../../dados/repositorio';
-import { salvarUsuario } from '../acoes/equipamentos';
+import { pinValido } from '../../dominio/usuarios';
+import { chamarServidor, ErroApi } from '../../sync/motor';
 import { useSessao } from '../sessao';
 
 export const IGREJA = 'Capela Sagrado Coração de Jesus';
+export const PAROQUIA = 'Paróquia Nossa Senhora de Lourdes';
 
 function Topo({ texto }: { texto: string }) {
   return (
     <div class="entrar-topo">
       <img src="logo.png" alt="Ministério Amigos em Cristo" class="entrar-logo" />
       <p class="entrar-sub">
-        <strong>Patrimônio</strong> · {IGREJA}
+        {IGREJA}
+        <br />
+        {PAROQUIA}
       </p>
       <h1>{texto}</h1>
     </div>
   );
 }
 
+const mensagem = (x: unknown) =>
+  x instanceof ErroApi ? x.message.replace(/\. O app tentará de novo sozinho em instantes\.$/, '.') : 'Não foi possível falar com o servidor.';
+
 /** Teclado numérico grande (sem abrir o teclado do celular). */
-function TecladoPin({ pin, aoMudar, erro }: { pin: string; aoMudar: (f: (p: string) => string) => void; erro?: boolean }) {
+function TecladoPin({ pin, aoMudar, erro, desligado }: { pin: string; aoMudar: (f: (p: string) => string) => void; erro?: boolean; desligado?: boolean }) {
   // Atualização em função do valor anterior: toques rápidos não perdem dígitos
   const tecla = (d: string) => aoMudar((p) => (p.length < 4 ? p + d : p));
   const apagar = () => aoMudar((p) => p.slice(0, -1));
   useEffect(() => {
     const aoTeclar = (e: KeyboardEvent) => {
+      if (e.target instanceof HTMLInputElement) return; // digitando o nome
       if (/^\d$/.test(e.key)) tecla(e.key);
       else if (e.key === 'Backspace') apagar();
     };
@@ -45,80 +49,106 @@ function TecladoPin({ pin, aoMudar, erro }: { pin: string; aoMudar: (f: (p: stri
       </div>
       <div class="pin-teclas">
         {['1', '2', '3', '4', '5', '6', '7', '8', '9'].map((d) => (
-          <button key={d} type="button" onClick={() => tecla(d)}>{d}</button>
+          <button key={d} type="button" disabled={desligado} onClick={() => tecla(d)}>{d}</button>
         ))}
         <span />
-        <button type="button" onClick={() => tecla('0')}>0</button>
-        <button type="button" aria-label="Apagar" onClick={apagar}>⌫</button>
+        <button type="button" disabled={desligado} onClick={() => tecla('0')}>0</button>
+        <button type="button" disabled={desligado} aria-label="Apagar" onClick={apagar}>⌫</button>
       </div>
     </div>
   );
 }
 
 export function TelaEntrar() {
-  const usuarios = useEntidade('usuarios');
-  const [carregou, setCarregou] = useState(false);
+  // null = consultando o servidor; 'sem-rede' = não conseguiu
+  const [temUsuarios, setTemUsuarios] = useState<boolean | null | 'sem-rede'>(null);
+
+  async function consultar() {
+    setTemUsuarios(null);
+    try {
+      const r = await chamarServidor<{ temUsuarios: boolean }>({ acao: 'estado' });
+      setTemUsuarios(r.temUsuarios);
+    } catch {
+      setTemUsuarios('sem-rede');
+    }
+  }
   useEffect(() => {
-    const t = setTimeout(() => setCarregou(true), 400);
-    return () => clearTimeout(t);
+    consultar();
   }, []);
-  if (!carregou && usuarios.length === 0) return <div class="tela-entrar" />;
-  return <div class="tela-entrar">{usuarios.length === 0 ? <PrimeiroAcesso /> : <Entrar usuarios={usuarios} />}</div>;
-}
-
-function Entrar({ usuarios }: { usuarios: Usuario[] }) {
-  const { entrar, ultimoUsuarioId } = useSessao();
-  const ativos = usuariosAtivos(usuarios);
-  const lembrado = () => ativos.find((u) => u.id === ultimoUsuarioId) ?? (ativos.length === 1 ? ativos[0] : null);
-  const [escolhido, setEscolhido] = useState<Usuario | null>(lembrado);
-  const [pin, setPin] = useState('');
-  const [erro, setErro] = useState(false);
-  // O último usuário é lido do aparelho logo ao abrir; se chegar depois, já seleciona
-  useEffect(() => {
-    if (!escolhido) setEscolhido(lembrado());
-  }, [ultimoUsuarioId]);
-
-  useEffect(() => {
-    if (pin.length !== 4 || !escolhido) return;
-    entrar(escolhido, pin).then((ok) => {
-      if (!ok) {
-        setErro(true);
-        setTimeout(() => {
-          setPin('');
-          setErro(false);
-        }, 700);
-      }
-    });
-  }, [pin]);
-
-  if (!escolhido)
-    return (
-      <div class="entrar-caixa">
-        <Topo texto="Quem está usando?" />
-        <div class="entrar-nomes">
-          {ativos.map((u) => (
-            <button key={u.id} class="botao" onClick={() => setEscolhido(u)}>
-              {u.nome}
-            </button>
-          ))}
-        </div>
-      </div>
-    );
 
   return (
-    <div class="entrar-caixa">
-      <Topo texto={`Olá, ${escolhido.nome}!`} />
-      <p class="dica centro">{erro ? 'PIN incorreto. Tente de novo.' : 'Digite seu PIN de 4 números.'}</p>
-      <TecladoPin pin={pin} aoMudar={setPin} erro={erro} />
-      {ativos.length > 1 && (
+    <div class="tela-entrar">
+      {temUsuarios === false ? (
+        <PrimeiroAcesso />
+      ) : temUsuarios === 'sem-rede' ? (
+        <div class="entrar-caixa">
+          <Topo texto="Sem conexão" />
+          <p class="dica centro">Para entrar, o celular precisa de internet (só na entrada; depois o app funciona sem internet).</p>
+          <button class="botao primario" onClick={consultar}>Tentar de novo</button>
+        </div>
+      ) : (
+        <Entrar carregando={temUsuarios === null} />
+      )}
+    </div>
+  );
+}
+
+function Entrar({ carregando }: { carregando: boolean }) {
+  const { entrar, ultimoNome } = useSessao();
+  const [nome, setNome] = useState(ultimoNome);
+  const [editandoNome, setEditandoNome] = useState(!ultimoNome);
+  const [pin, setPin] = useState('');
+  const [erro, setErro] = useState('');
+  const [ocupado, setOcupado] = useState(false);
+
+  useEffect(() => {
+    if (ultimoNome && !nome) {
+      setNome(ultimoNome);
+      setEditandoNome(false);
+    }
+  }, [ultimoNome]);
+
+  useEffect(() => {
+    if (pin.length !== 4) return;
+    if (!nome.trim()) {
+      setErro('Digite seu nome primeiro.');
+      setPin('');
+      return;
+    }
+    setOcupado(true);
+    setErro('');
+    entrar(nome.trim(), pin)
+      .catch((x) => {
+        setErro(mensagem(x));
+        setTimeout(() => setPin(''), 600);
+      })
+      .finally(() => setOcupado(false));
+  }, [pin]);
+
+  return (
+    <div class={`entrar-caixa${editandoNome ? ' com-nome' : ''}`}>
+      <Topo texto={!editandoNome && nome ? `Olá, ${nome}!` : 'Entrar'} />
+      {editandoNome ? (
+        <label class="rotulo">
+          Seu nome
+          <input class="campo" value={nome} onInput={(e) => setNome(e.currentTarget.value)} autoComplete="username" autoCapitalize="words" />
+        </label>
+      ) : null}
+      <p class={`dica centro${erro ? ' erro-texto' : ''}`} role={erro ? 'alert' : undefined}>
+        {ocupado ? 'Conferindo…' : erro || (carregando ? 'Conectando…' : 'Digite seu PIN de 4 números.')}
+      </p>
+      <TecladoPin pin={pin} aoMudar={setPin} erro={!!erro} desligado={ocupado} />
+      {!editandoNome && (
         <button
           class="link centro"
           onClick={() => {
-            setEscolhido(null);
+            setEditandoNome(true);
+            setNome('');
             setPin('');
+            setErro('');
           }}
         >
-          Não é {escolhido.nome}? Trocar
+          Não é {nome}? Trocar
         </button>
       )}
       <p class="dica centro pequena">Esqueceu o PIN? Peça ao administrador para trocar.</p>
@@ -127,20 +157,29 @@ function Entrar({ usuarios }: { usuarios: Usuario[] }) {
 }
 
 function PrimeiroAcesso() {
-  const { entrarDireto } = useSessao();
+  const { primeiroAcesso } = useSessao();
   const [nome, setNome] = useState('');
   const [pin, setPin] = useState('');
   const [conferir, setConferir] = useState('');
   const [erros, setErros] = useState<string[]>([]);
+  const [ocupado, setOcupado] = useState(false);
 
   async function criar(e: Event) {
     e.preventDefault();
-    const u = novoUsuario({ id: novoId(), nome: nome.trim(), administrador: true });
-    const problemas = validarUsuario(u, [], pin);
-    if (pinValido(pin) && pin !== conferir) problemas.push('Os dois PINs não são iguais.');
+    const problemas: string[] = [];
+    if (!nome.trim()) problemas.push('Informe o nome.');
+    if (!pinValido(pin)) problemas.push('O PIN deve ter 4 números.');
+    else if (pin !== conferir) problemas.push('Os dois PINs não são iguais.');
     setErros(problemas);
     if (problemas.length) return;
-    await entrarDireto(await salvarUsuario(u, pin));
+    setOcupado(true);
+    try {
+      await primeiroAcesso(nome.trim(), pin);
+    } catch (x) {
+      setErros([mensagem(x)]);
+    } finally {
+      setOcupado(false);
+    }
   }
 
   const soNumeros = (v: string) => v.replace(/\D/g, '').slice(0, 4);
@@ -170,7 +209,7 @@ function PrimeiroAcesso() {
           {erros.map((x) => <li key={x}>{x}</li>)}
         </ul>
       )}
-      <button type="submit" class="botao primario">Criar e entrar</button>
+      <button type="submit" class="botao primario" disabled={ocupado}>{ocupado ? 'Criando…' : 'Criar e entrar'}</button>
     </form>
   );
 }

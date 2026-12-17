@@ -2,15 +2,13 @@
 // Regras: nada é apagado de verdade (exclusão lógica via status); toda gravação carimba
 // atualizado_em e entra na fila, que o motor de sincronização envia quando houver internet.
 import { abrirBanco } from './db';
-import type { Categoria, Config, Entidade, Equipamento, ItemFila, Registro, Usuario } from '../dominio/tipos';
-import { CATEGORIAS_PADRAO, novaCategoria } from '../dominio/categorias';
+import type { Categoria, Config, Entidade, Equipamento, ItemFila, Registro } from '../dominio/tipos';
 import { CONFIG_PADRAO, ENTIDADES } from '../dominio/tipos';
 
 /** ► Nova entidade: acrescente aqui o tipo correspondente. */
 export type MapaEntidades = {
   equipamentos: Equipamento;
   categorias: Categoria;
-  usuarios: Usuario;
 };
 
 export const novoId = (): string => crypto.randomUUID();
@@ -213,17 +211,22 @@ export async function salvarConfig(parcial: Partial<Config>) {
  * Executado ao abrir o app. Use para criar registros padrão (com ids FIXOS, para não duplicar
  * ao restaurar da planilha) ou migrar dados antigos uma única vez (guardando uma marca com salvarInterno).
  */
-export async function garantirDadosIniciais(agora = new Date()) {
-  // Categorias padrão (uma única vez por aparelho; ids fixos não duplicam entre aparelhos/planilha)
-  if (await lerInterno('_categorias_criadas')) return;
-  const existentes = new Set((await listarTodos('categorias')).map((c) => c.id));
-  const faltando = CATEGORIAS_PADRAO.filter((c) => !existentes.has(c.id));
-  if (faltando.length) {
-    // Carimbo antigo: se a planilha já tiver a categoria (editada por alguém), a versão dela vence
-    const antigo = new Date(Date.UTC(2026, 0, 1));
-    await gravar(faltando.map((c) => ({ entidade: 'categorias' as const, registro: novaCategoria(c, antigo) })), agora);
-  }
-  await salvarInterno('_categorias_criadas', true);
+export async function garantirDadosIniciais() {
+  // Etapa 3 (17/12/2026): login e dados passaram para o servidor. O que foi cadastrado nos testes da
+  // 1ª versão (só no aparelho) é descartado uma única vez; as categorias vêm da planilha.
+  if (await lerInterno('_modelo_servidor')) return;
+  const db = await abrirBanco();
+  const tx = db.transaction(['equipamentos', 'categorias', 'usuarios', 'fila_sync', 'config'], 'readwrite');
+  await Promise.all([
+    tx.objectStore('equipamentos').clear(),
+    tx.objectStore('categorias').clear(),
+    tx.objectStore('usuarios').clear(),
+    tx.objectStore('fila_sync').clear(),
+    ...['_sessao', '_ultimo_usuario', '_categorias_criadas', '_cursor', '_conexao', '_entidades'].map((c) => tx.objectStore('config').delete(c)),
+  ]);
+  await tx.objectStore('config').put({ chave: '_modelo_servidor', valor: true });
+  await tx.done;
+  avisarMudanca();
 }
 
 /** RS09 — pede ao navegador para não apagar os dados locais. */

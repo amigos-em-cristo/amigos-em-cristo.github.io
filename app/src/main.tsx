@@ -3,7 +3,9 @@ import { App } from './ui/App';
 import { APP, somenteCelular, somentePc, usaDispositivo } from './app.config';
 import { garantirDadosIniciais, lerConfig, pedirArmazenamentoPersistente } from './dados/repositorio';
 import { aplicarTema } from './ui/tema';
-import { iniciarSincronizacao } from './sync/motor';
+import { depoisDeSincronizar, iniciarSincronizacao } from './sync/motor';
+import { gravar, listarTodos, type Alteracao } from './dados/repositorio';
+import { resolverCodigosRepetidos } from './dominio/equipamentos';
 import './estilos/global.css';
 import './estilos/formularios.css';
 import './estilos/itens.css';
@@ -19,6 +21,11 @@ html.style.setProperty('--primaria-app', APP.corPrimaria);
 document.title = APP.nome;
 
 lerConfig().then((c) => aplicarTema(c.tema));
+// Regra 4: códigos repetidos (dois celulares sem internet) são renumerados depois de sincronizar
+depoisDeSincronizar(async () => {
+  const { renumerar } = resolverCodigosRepetidos(await listarTodos('equipamentos'));
+  if (renumerar.length) await gravar(renumerar.map((registro) => ({ entidade: 'equipamentos', registro }) as Alteracao));
+});
 garantirDadosIniciais().then(() => iniciarSincronizacao());
 pedirArmazenamentoPersistente();
 

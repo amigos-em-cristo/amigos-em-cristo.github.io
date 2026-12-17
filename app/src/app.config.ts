@@ -26,6 +26,11 @@ export const APP = {
    * Vazio = usa o endereço em que o app está aberto.
    */
   enderecoPublico: 'https://amigos-em-cristo.github.io/',
+  /**
+   * Endereço do servidor (Google Apps Script, termina em /exec). Fica fixo no app: ninguém cola código de
+   * conexão — cada pessoa entra com nome + PIN. Preenchido na instalação do servidor (Etapa 3).
+   */
+  enderecoServidor: 'https://script.google.com/macros/s/AKfycbxlVrSa01qFNSZNLvUOzt5SKqsT0TuPow3LaeKlwBBZNqdMSol3NHcBwG6Irh3l2Mbv/exec',
 };
 
 export const usaDispositivo = (d: Dispositivo) => APP.dispositivos.includes(d);
