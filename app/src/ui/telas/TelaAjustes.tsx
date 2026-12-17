@@ -12,6 +12,9 @@ import { useEntidade } from '../../dados/ganchos';
 import { ordenarCategorias } from '../../dominio/categorias';
 import { usuariosAtivos } from '../../dominio/usuarios';
 import { useSessao, useUsuario } from '../sessao';
+import { AJUSTE_MAX_X, AJUSTE_MAX_Y, POR_FOLHA } from '../../dominio/etiquetas';
+import { novoEquipamento } from '../../dominio/equipamentos';
+import { baixar, compartilhar, gerarPdfEtiquetas, podeCompartilhar } from '../etiquetas/gerarPdf';
 
 export function TelaAjustes() {
   return (
@@ -23,6 +26,7 @@ export function TelaAjustes() {
         <CartaoConta />
         <CartaoUsuarios />
         <CartaoCategorias />
+        <CartaoImpressao />
         <CartaoGoogle />
         <CartaoPreferencias />
         <CartaoAparelho />
@@ -103,6 +107,63 @@ function CartaoCategorias() {
       </div>
       <div class="linha">
         <button class="botao primario" onClick={() => abrirPainel({ tipo: 'categoria' })}>Nova categoria</button>
+      </div>
+    </section>
+  );
+}
+
+/* ---------------- Impressão das etiquetas ---------------- */
+
+const passos = (max: number) => {
+  const lista: number[] = [];
+  for (let v = -max; v <= max + 1e-9; v += 0.5) lista.push(Math.round(v * 10) / 10);
+  return lista;
+};
+
+function CartaoImpressao() {
+  const config = useConfig();
+  const [gerando, setGerando] = useState(false);
+
+  /** Folha inteira com etiquetas de exemplo (não mexe em nenhum equipamento). */
+  async function folhaDeTeste() {
+    setGerando(true);
+    const exemplos = Array.from({ length: POR_FOLHA }, (_, i) =>
+      novoEquipamento({ id: `teste-${i}`, codigo: `TST-${String(i + 1).padStart(3, '0')}`, nome: 'Folha de teste — confira o corte' }),
+    );
+    const blob = await gerarPdfEtiquetas(exemplos, { pular: 0, ajuste: { x: config.etiqueta_ajuste_x, y: config.etiqueta_ajuste_y } });
+    const arquivo = new File([blob], 'folha-de-teste-etiquetas.pdf', { type: 'application/pdf' });
+    setGerando(false);
+    if (podeCompartilhar(arquivo)) await compartilhar(arquivo).catch(() => baixar(arquivo));
+    else baixar(arquivo);
+  }
+
+  return (
+    <section class="cartao">
+      <h2>Impressão das etiquetas</h2>
+      <p class="dica">
+        Se a impressora deslocar o desenho, imprima a folha de teste em papel comum, compare com o corte e ajuste aqui (vale para
+        este aparelho).
+      </p>
+      <div class="preferencias">
+        <Numero
+          rotulo="Mover para a direita (mm; negativo = esquerda)"
+          sufixo="mm"
+          valor={config.etiqueta_ajuste_x}
+          opcoes={passos(AJUSTE_MAX_X)}
+          aoMudar={(v) => salvarConfig({ etiqueta_ajuste_x: v })}
+        />
+        <Numero
+          rotulo="Mover para baixo (mm; negativo = cima)"
+          sufixo="mm"
+          valor={config.etiqueta_ajuste_y}
+          opcoes={passos(AJUSTE_MAX_Y)}
+          aoMudar={(v) => salvarConfig({ etiqueta_ajuste_y: v })}
+        />
+      </div>
+      <div class="linha">
+        <button class="botao" disabled={gerando} onClick={folhaDeTeste}>
+          {gerando ? 'Gerando…' : 'Gerar folha de teste'}
+        </button>
       </div>
     </section>
   );

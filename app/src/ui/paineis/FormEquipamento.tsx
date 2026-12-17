@@ -19,6 +19,7 @@ import { useEntidade } from '../../dados/ganchos';
 import { cadastrarEquipamentos, darBaixa, excluirEquipamento, reativar, salvarEquipamento } from '../acoes/equipamentos';
 import { useEstado } from '../estado';
 import { useUsuario } from '../sessao';
+import { irPara } from '../rotas';
 
 const ESTADOS = Object.keys(ROTULO_ESTADO) as EstadoConservacao[];
 const ORIGENS = Object.keys(ROTULO_ORIGEM) as Exclude<Origem, ''>[];
@@ -253,6 +254,18 @@ export function FormEquipamento({ id, categoriaId }: { id?: string; categoriaId?
         <button type="submit" class="botao primario">{novo ? (qtd > 1 ? `Cadastrar ${qtd}` : 'Cadastrar') : 'Salvar'}</button>
         {!novo && eq.status === 'ativo' && (
           <button type="button" class="botao" onClick={baixa}>Dar baixa</button>
+        )}
+        {!novo && eq.status === 'ativo' && (
+          <button
+            type="button"
+            class="botao"
+            onClick={() => {
+              fecharPainel();
+              irPara('etiquetas', { ids: eq.id });
+            }}
+          >
+            Etiqueta
+          </button>
         )}
         {!novo && eq.status === 'baixado' && (
           <button type="button" class="botao" onClick={voltar}>Reativar</button>

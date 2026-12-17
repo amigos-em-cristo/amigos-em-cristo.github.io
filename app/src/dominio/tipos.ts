@@ -79,8 +79,13 @@ export type Tema = 'sistema' | 'claro' | 'escuro';
 /** Preferências do usuário (valem por aparelho). */
 export interface Config {
   tema: Tema;
+  /** Calibração da impressora deste aparelho (mm): desloca a grade de etiquetas. */
+  etiqueta_ajuste_x: number;
+  etiqueta_ajuste_y: number;
 }
 
 export const CONFIG_PADRAO: Config = {
   tema: 'sistema',
+  etiqueta_ajuste_x: 0,
+  etiqueta_ajuste_y: 0,
 };

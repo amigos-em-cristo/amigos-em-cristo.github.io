@@ -10,7 +10,7 @@ export const APP = {
   nome: 'Patrimônio Amigos em Cristo',
   /** Nome curto (aparece embaixo do ícone na tela inicial). */
   nomeCurto: 'Patrimônio',
-  descricao: 'Aplicativo pessoal que funciona offline',
+  descricao: 'Inventário dos equipamentos do Ministério Amigos em Cristo, com etiquetas e QR code',
   /** Cor principal (botões, destaques, barra do sistema). */
   corPrimaria: '#2b5a8e',
   /**
@@ -21,6 +21,11 @@ export const APP = {
    *  • só 'pc'                → alvos de toque menores (40 px)
    */
   dispositivos: ['celular', 'tablet'] as Dispositivo[],
+  /**
+   * Endereço do app publicado (vai no QR code das etiquetas). Preenchido na publicação (Etapa 4).
+   * Vazio = usa o endereço em que o app está aberto.
+   */
+  enderecoPublico: '',
 };
 
 export const usaDispositivo = (d: Dispositivo) => APP.dispositivos.includes(d);

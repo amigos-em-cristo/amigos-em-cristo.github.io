@@ -79,8 +79,10 @@ export function TelaInicio() {
               {r.semEtiqueta
                 ? `${r.semEtiqueta} equipamento${r.semEtiqueta > 1 ? 's' : ''} ainda sem etiqueta.`
                 : 'Todos os equipamentos já têm etiqueta.'}{' '}
-              A impressão das etiquetas em PDF chega na próxima versão do app.
             </p>
+            <button class="botao primario" onClick={() => irPara('etiquetas')}>
+              Imprimir etiquetas
+            </button>
           </section>
         </div>
       </div>

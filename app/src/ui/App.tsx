@@ -11,6 +11,7 @@ import { ProvedorSessao, useSessao } from './sessao';
 import { TelaInicio } from './telas/TelaInicio';
 import { TelaEquipamentos } from './telas/TelaEquipamentos';
 import { TelaAjustes } from './telas/TelaAjustes';
+import { TelaEtiquetas } from './telas/TelaEtiquetas';
 import { TelaEntrar } from './telas/TelaEntrar';
 import { FormEquipamento } from './paineis/FormEquipamento';
 import { FormCategoria, FormMeuPin, FormUsuario } from './paineis/FormCadastros';
@@ -21,6 +22,7 @@ import { parametroDaRota } from './rotas';
 const TELA: Record<Tela, () => JSX.Element> = {
   inicio: TelaInicio,
   equipamentos: TelaEquipamentos,
+  etiquetas: TelaEtiquetas,
   config: TelaAjustes,
 };
 
@@ -70,7 +72,7 @@ function Estrutura() {
       <MenuLateral atual={tela} />
       <main class="principal">
         <Conteudo />
-        {tela !== 'config' && <BotaoNovo opcoes={opcoesNovo} />}
+        {tela !== 'config' && tela !== 'etiquetas' && <BotaoNovo opcoes={opcoesNovo} />}
       </main>
       {painel && (
         <PainelLateral titulo={tituloPainel(painel)} aoFechar={fecharPainel}>

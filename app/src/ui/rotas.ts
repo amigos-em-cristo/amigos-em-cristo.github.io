@@ -3,15 +3,16 @@
 // ► Nova tela: acrescente em TELAS e em MENU (e o componente em App.tsx).
 import type { ComponentType, JSX } from 'preact';
 import { useEffect, useState } from 'preact/hooks';
-import { IconeCaixa, IconeConfig, IconeHoje } from './icones';
+import { IconeCaixa, IconeConfig, IconeEtiqueta, IconeHoje } from './icones';
 
-export const TELAS = ['inicio', 'equipamentos', 'config'] as const;
+export const TELAS = ['inicio', 'equipamentos', 'etiquetas', 'config'] as const;
 export type Tela = (typeof TELAS)[number];
 
 /** Itens do menu (lateral em telas largas, rodapé no celular). "config" fica sempre por último. */
 export const MENU: { tela: Tela; rotulo: string; Icone: ComponentType<JSX.SVGAttributes<SVGSVGElement>> }[] = [
   { tela: 'inicio', rotulo: 'Início', Icone: IconeHoje },
   { tela: 'equipamentos', rotulo: 'Equipamentos', Icone: IconeCaixa },
+  { tela: 'etiquetas', rotulo: 'Etiquetas', Icone: IconeEtiqueta },
   { tela: 'config', rotulo: 'Ajustes', Icone: IconeConfig },
 ];
 
