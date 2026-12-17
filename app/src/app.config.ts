@@ -25,7 +25,7 @@ export const APP = {
    * Endereço do app publicado (vai no QR code das etiquetas). Preenchido na publicação (Etapa 4).
    * Vazio = usa o endereço em que o app está aberto.
    */
-  enderecoPublico: '',
+  enderecoPublico: 'https://amigos-em-cristo.github.io/',
 };
 
 export const usaDispositivo = (d: Dispositivo) => APP.dispositivos.includes(d);
